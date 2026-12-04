@@ -241,7 +241,19 @@ export type ProposedAction =
       };
     };
 
-export type ByokProvider = 'openrouter' | 'openai' | 'gemini' | 'deepseek' | 'zai' | 'groq';
+export type ByokProvider =
+  | 'openrouter'
+  | 'openai'
+  | 'anthropic'
+  | 'gemini'
+  | 'deepseek'
+  | 'zai'
+  | 'groq';
+
+export interface ByokModelOption {
+  id: string;
+  label: string;
+}
 
 export interface BillingStatusResponse {
   plan_tier: string;
@@ -728,6 +740,14 @@ export const api = {
   ) =>
     rawFetch<Org>(`/api/v1/orgs/${orgId}/byok`, {
       method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  listByokModels: (
+    orgId: string,
+    body: { provider: ByokProvider; api_key?: string },
+  ) =>
+    rawFetch<{ models: ByokModelOption[] }>(`/api/v1/orgs/${orgId}/byok/models`, {
+      method: 'POST',
       body: JSON.stringify(body),
     }),
   getBillingStatus: (orgId: string) =>

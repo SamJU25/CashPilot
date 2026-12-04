@@ -4,7 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, CreditCard, KeyRound, Lock, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type BillingStatusResponse, type ByokProvider, type Org, type User } from '@/lib/api';
+import { api, type BillingStatusResponse, type ByokModelOption, type ByokProvider, type Org, type User } from '@/lib/api';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
 import { detectBrowserTimezone, formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
@@ -14,18 +14,10 @@ const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   label: c.label,
 }));
 
-const BYOK_DEFAULT_MODELS: Record<ByokProvider, string> = {
-  openrouter: 'google/gemini-2.5-flash-lite',
-  openai: 'gpt-5.4-nano',
-  gemini: 'gemini-2.5-flash-lite',
-  deepseek: 'deepseek-chat',
-  zai: 'glm-4.7-flash',
-  groq: 'llama-3.3-70b-versatile',
-};
-
 const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
   { value: 'openrouter', label: 'OpenRouter' },
   { value: 'openai', label: 'OpenAI' },
+  { value: 'anthropic', label: 'Anthropic (Claude)' },
   { value: 'gemini', label: 'Google Gemini' },
   { value: 'deepseek', label: 'DeepSeek' },
   { value: 'zai', label: 'Z.ai (GLM)' },
@@ -102,6 +94,8 @@ export function OrgSettingsModal({
   const [byokModel, setByokModel] = useState('');
   const [byokKeyInput, setByokKeyInput] = useState('');
   const [byokSaving, setByokSaving] = useState(false);
+  const [fetchedModels, setFetchedModels] = useState<ByokModelOption[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -126,6 +120,7 @@ export function OrgSettingsModal({
     setByokProvider((org.byok_provider as ByokProvider) || 'openrouter');
     setByokModel(org.byok_model || '');
     setByokKeyInput('');
+    setFetchedModels([]);
 
     if (focusSection === 'plan') {
       requestAnimationFrame(() => {
@@ -730,29 +725,84 @@ export function OrgSettingsModal({
                   <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
                   <p className="text-[11px] text-muted leading-snug">
                     Encrypted on save and never shown again. Connect your own OpenRouter, OpenAI,
-                    Gemini, DeepSeek, Z.ai, or Groq key to skip monthly limits.
+                    Anthropic (Claude), Gemini, DeepSeek, Z.ai, or Groq key to skip monthly limits.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <span className="text-muted block">Provider</span>
                       <SelectField
                         value={byokProvider}
-                        onChange={(v) => setByokProvider(v as ByokProvider)}
+                        onChange={(v) => {
+                          setByokProvider(v as ByokProvider);
+                          setFetchedModels([]);
+                          if (v !== org.byok_provider) setByokModel('');
+                        }}
                         options={BYOK_PROVIDER_OPTIONS}
                         ariaLabel="AI provider"
                         className="w-full bg-surface"
                       />
                     </div>
-                    <label className="block space-y-1.5">
-                      <span className="text-muted">Model (optional)</span>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="settings-byok-model" className="text-muted">
+                          Model (optional)
+                        </label>
+                        {(byokKeyInput.trim() || (org.has_byok_key && org.byok_provider === byokProvider)) && (
+                          <button
+                            type="button"
+                            disabled={loadingModels}
+                            onClick={async () => {
+                              setLoadingModels(true);
+                              try {
+                                const res = await api.listByokModels(org.id, {
+                                  provider: byokProvider,
+                                  ...(byokKeyInput.trim() ? { api_key: byokKeyInput.trim() } : {}),
+                                });
+                                setFetchedModels(res.models);
+                                if (res.models.length === 0) {
+                                  toast.info('No models returned. Enter any model ID manually.');
+                                }
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Could not fetch models');
+                              } finally {
+                                setLoadingModels(false);
+                              }
+                            }}
+                            className="text-[11px] font-medium text-accent hover:underline disabled:opacity-40"
+                          >
+                            {loadingModels ? 'Loading…' : 'Load live models'}
+                          </button>
+                        )}
+                      </div>
+                      {fetchedModels.length > 0 && (
+                        <SelectField
+                          value={
+                            fetchedModels.some((m) => m.id === byokModel)
+                              ? byokModel
+                              : '__custom__'
+                          }
+                          onChange={(v) => setByokModel(v === '__custom__' ? '' : v)}
+                          options={[
+                            { value: '__custom__', label: 'Provider default / custom ID' },
+                            ...fetchedModels.map((m) => ({
+                              value: m.id,
+                              label: m.label === m.id ? m.id : `${m.label} (${m.id})`,
+                              shortLabel: m.id,
+                            })),
+                          ]}
+                          ariaLabel="Fetched provider model"
+                          className="w-full bg-surface"
+                        />
+                      )}
                       <input
+                        id="settings-byok-model"
                         type="text"
                         value={byokModel}
                         onChange={(e) => setByokModel(e.target.value)}
-                        placeholder={BYOK_DEFAULT_MODELS[byokProvider]}
+                        placeholder="Leave blank for provider default"
                         className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink"
                       />
-                    </label>
+                    </div>
                   </div>
                   <div className="space-y-1.5">
                     <label htmlFor="settings-byok-key" className="block text-muted">

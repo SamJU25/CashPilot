@@ -54,7 +54,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-ink">3. AI assistant &amp; custom API keys</h2>
             <p>
               When you ask a question in the AI assistant on a Pro plan, with pay-as-you-go tokens, or using a custom AI
-              provider key (OpenRouter, OpenAI, Google Gemini, DeepSeek, Z.ai, or Groq), only the summary context needed
+              provider key (OpenRouter, OpenAI, Anthropic Claude, Google Gemini, DeepSeek, Z.ai, or Groq), only the summary context needed
               to answer your question is sent to the selected model provider. Custom API keys are encrypted at rest
               before storage and are never returned in plaintext to the browser.
             </p>
