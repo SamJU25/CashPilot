@@ -62,9 +62,9 @@ export function KpiCard({
 export function KpiCardSkeleton() {
   return (
     <div className="p-5 rounded-xl bg-surface border border-line h-[116px] space-y-3">
-      <div className="h-3 w-24 rounded bg-subtle" />
-      <div className="h-7 w-32 rounded bg-subtle" />
-      <div className="h-3 w-28 rounded bg-subtle" />
+      <div className="cp-skeleton h-3 w-24 rounded bg-subtle" />
+      <div className="cp-skeleton h-7 w-32 rounded bg-subtle" />
+      <div className="cp-skeleton h-3 w-28 rounded bg-subtle" />
     </div>
   );
 }

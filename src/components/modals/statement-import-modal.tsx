@@ -174,7 +174,7 @@ export function StatementImportModal({
           </div>
 
           {!preview ? (
-            <div className="space-y-4 text-xs">
+            <div key="step-1" className="cp-step-in space-y-4 text-xs">
               {accounts.length > 0 && !creatingAccount ? (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -282,7 +282,7 @@ export function StatementImportModal({
               </button>
             </div>
           ) : (
-            <div className="space-y-4 text-xs">
+            <div key="step-2" className="cp-step-in space-y-4 text-xs">
               <div className="p-3.5 rounded-lg bg-canvas border border-line flex items-start gap-2.5">
                 {preview.gap_count === 0 ? (
                   <CheckCircle2 className="w-4 h-4 text-good shrink-0 mt-0.5" strokeWidth={1.75} />

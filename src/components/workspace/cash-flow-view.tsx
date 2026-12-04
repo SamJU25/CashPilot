@@ -96,13 +96,13 @@ export function CashFlowView({
   if (loading && !forecast) {
     return (
       <div className="space-y-6">
-        <div className="h-12 rounded-xl bg-surface border border-line" />
+        <div className="cp-skeleton h-12 rounded-xl bg-surface border border-line" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <KpiCardSkeleton />
           <KpiCardSkeleton />
           <KpiCardSkeleton />
         </div>
-        <div className="h-[280px] rounded-xl bg-surface border border-line" />
+        <div className="cp-skeleton h-[280px] rounded-xl bg-surface border border-line" />
       </div>
     );
   }
@@ -390,8 +390,9 @@ export function CashFlowView({
         </div>
 
         {/* Progressive Disclosure Scenario Controls */}
-        {showScenario && (
-          <div className="pt-4 border-t border-line grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div className="cp-collapse" data-open={showScenario ? 'true' : 'false'}>
+          <div className="cp-collapse-inner">
+            <div className="pt-4 border-t border-line grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
             <label className="block p-3 rounded-lg border border-line bg-canvas space-y-1.5">
               <span className="text-muted">Add monthly cost or hire ({currency})</span>
               <input
@@ -447,8 +448,9 @@ export function CashFlowView({
                 </div>
               )}
             </div>
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Collapsible 13-Week Breakdown Table (Exact Opening + Inflows - Outflows = Closing) */}
@@ -458,13 +460,14 @@ export function CashFlowView({
           <button
             type="button"
             onClick={() => setShowWeeklyTable((v) => !v)}
-            className="text-xs text-muted hover:text-ink"
+            className="pressable transition-colors text-xs text-muted hover:text-ink"
           >
             {showWeeklyTable ? 'Collapse' : 'Expand'}
           </button>
         </div>
-        {showWeeklyTable && (
-          <div className="overflow-x-auto">
+        <div className="cp-collapse" data-open={showWeeklyTable ? 'true' : 'false'}>
+          <div className="cp-collapse-inner">
+            <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[560px] text-xs">
               <thead>
                 <tr className="border-b border-line text-muted">
@@ -507,8 +510,9 @@ export function CashFlowView({
                 })}
               </tbody>
             </table>
+            </div>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

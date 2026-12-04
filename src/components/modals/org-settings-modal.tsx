@@ -2,7 +2,7 @@
 
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, CreditCard, KeyRound, Lock, X } from 'lucide-react';
+import { ChevronDown, CreditCard, KeyRound, Lock, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BillingStatusResponse, type ByokProvider, type Org, type User } from '@/lib/api';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -103,7 +103,13 @@ export function OrgSettingsModal({
 
     if (focusSection === 'plan') {
       requestAnimationFrame(() => {
-        planSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const reduced =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        planSectionRef.current?.scrollIntoView({
+          behavior: reduced ? 'auto' : 'smooth',
+          block: 'start',
+        });
       });
     }
 
@@ -397,22 +403,23 @@ export function OrgSettingsModal({
             <section className="pt-5 border-t border-line space-y-3">
               <button
                 type="button"
+                aria-expanded={showPassword}
                 onClick={() => setShowPassword((v) => !v)}
-                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80"
+                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80 transition-opacity duration-150"
               >
                 <span className="inline-flex items-center gap-2 font-medium">
                   <Lock className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
                   {user.has_password === false ? 'Set password (optional)' : 'Change password'}
                 </span>
-                {showPassword ? (
-                  <ChevronDown className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                )}
+                <ChevronDown
+                  className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showPassword ? 'rotate-0' : '-rotate-90'}`}
+                  strokeWidth={1.5}
+                />
               </button>
 
-              {showPassword && (
-                <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+              <div className="cp-collapse" data-open={showPassword ? 'true' : 'false'}>
+                <div className="cp-collapse-inner">
+                  <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
                   {user.has_password !== false && (
                     <div className="space-y-1.5">
                       <label htmlFor="settings-current-password" className="block text-muted">
@@ -456,8 +463,9 @@ export function OrgSettingsModal({
                       />
                     </div>
                   </div>
+                  </div>
                 </div>
-              )}
+              </div>
             </section>
 
             {/* Plan, AI Token Quota & Optional BYOK */}
@@ -577,8 +585,8 @@ export function OrgSettingsModal({
                       {tier === 'pro' && limit > 0 && !org.has_byok_key && (
                         <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
                           <div
-                            className="h-full bg-accent transition-[width] duration-300"
-                            style={{ width: `${pct}%` }}
+                            className="h-full w-full origin-left bg-accent transition-transform duration-[250ms] [transition-timing-function:var(--ease-out)]"
+                            style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
                           />
                         </div>
                       )}
@@ -597,22 +605,23 @@ export function OrgSettingsModal({
 
               <button
                 type="button"
+                aria-expanded={showByok}
                 onClick={() => setShowByok((v) => !v)}
-                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80"
+                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80 transition-opacity duration-150"
               >
                 <span className="inline-flex items-center gap-2 font-medium">
                   <KeyRound className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
                   Use your own AI key (optional)
                 </span>
-                {showByok ? (
-                  <ChevronDown className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                ) : (
-                  <ChevronRight className="w-4 h-4 text-muted" strokeWidth={1.5} />
-                )}
+                <ChevronDown
+                  className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showByok ? 'rotate-0' : '-rotate-90'}`}
+                  strokeWidth={1.5}
+                />
               </button>
 
-              {showByok && (
-                <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+              <div className="cp-collapse" data-open={showByok ? 'true' : 'false'}>
+                <div className="cp-collapse-inner">
+                  <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
                   <p className="text-[11px] text-muted leading-snug">
                     Encrypted on save and never shown again. Connect your own OpenRouter, OpenAI,
                     Gemini, DeepSeek, Z.ai, or Groq key to skip monthly limits.
@@ -704,8 +713,9 @@ export function OrgSettingsModal({
                       </button>
                     )}
                   </div>
+                  </div>
                 </div>
-              )}
+              </div>
             </section>
           </form>
 

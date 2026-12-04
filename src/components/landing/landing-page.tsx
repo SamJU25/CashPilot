@@ -97,13 +97,13 @@ export function LandingPage() {
   const [rentSaved, setRentSaved] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  // Scroll-gliding paper plane refs & state (1:1 CSS pixel space)
+  // Scroll-gliding paper plane refs (1:1 CSS pixel space, pure GPU DOM updates)
   const trackRef = useRef<HTMLDivElement>(null);
   const corridorRef = useRef<HTMLDivElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
+  const planeRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLDivElement>(null);
   const [corridorH, setCorridorH] = useState(1400);
-  const [progress, setProgress] = useState(0);
-  const [planePose, setPlanePose] = useState({ x: 60, y: 14, angle: 96, pathLen: 1500 });
   const [visibleStages, setVisibleStages] = useState<Record<number, boolean>>({ 0: true });
   const stageRefs = useRef<(HTMLElement | null)[]>([]);
 
@@ -139,15 +139,50 @@ export function LandingPage() {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Smooth inertial paper-plane glide synced to scroll in 1:1 CSS pixel space
+  // Smooth inertial paper-plane glide synced to scroll in 1:1 CSS pixel space (zero React re-renders)
   useEffect(() => {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const smoothstep = (edge0: number, edge1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    function updatePlane(p: number) {
+      const path = pathRef.current;
+      if (!path) return;
+      const totalLen = path.getTotalLength();
+      const dist = p * totalLen;
+      const pt = path.getPointAtLength(dist);
+      const ahead = path.getPointAtLength(Math.min(totalLen, dist + 4));
+      const behind = path.getPointAtLength(Math.max(0, dist - 4));
+      const angle = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
+
+      path.style.strokeDasharray = `${totalLen}`;
+      path.style.strokeDashoffset = `${Math.max(0, totalLen * (1 - p))}`;
+
+      const enterT = smoothstep(0.01, 0.09, p);
+      const exitT = 1 - smoothstep(0.9, 0.99, p);
+      const vis = enterT * exitT;
+      const airBuoyancy = Math.sin(p * Math.PI * 6) * 0.035;
+      const scale = 0.72 + 0.28 * vis + airBuoyancy * vis;
+      const renderedAngle = angle + (1 - exitT) * -10;
+
+      if (planeRef.current) {
+        planeRef.current.style.opacity = vis.toFixed(3);
+        planeRef.current.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      }
+      if (shadowRef.current) {
+        shadowRef.current.style.opacity = (vis * 0.16).toFixed(3);
+        shadowRef.current.style.transform = `translate3d(${(pt.x + 8).toFixed(1)}px, ${(pt.y + 14).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(scale * 0.88).toFixed(3)})`;
+      }
+    }
+
     if (reduced) {
-      setProgress(1);
       setVisibleStages({ 0: true, 1: true, 2: true, 3: true });
+      updatePlane(1);
       return;
     }
 
@@ -168,18 +203,6 @@ export function LandingPage() {
       target = Math.max(0, Math.min(1, raw));
     }
 
-    function updatePlane(p: number) {
-      const path = pathRef.current;
-      if (!path) return;
-      const totalLen = path.getTotalLength();
-      const dist = p * totalLen;
-      const pt = path.getPointAtLength(dist);
-      const ahead = path.getPointAtLength(Math.min(totalLen, dist + 4));
-      const behind = path.getPointAtLength(Math.max(0, dist - 4));
-      const angle = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
-      setPlanePose({ x: pt.x, y: pt.y, angle, pathLen: totalLen });
-    }
-
     function tick() {
       rafId = 0;
       current += (target - current) * 0.16;
@@ -187,7 +210,6 @@ export function LandingPage() {
       if (done) {
         current = target;
       }
-      setProgress(current);
       updatePlane(current);
       if (!done) {
         rafId = requestAnimationFrame(tick);
@@ -204,7 +226,6 @@ export function LandingPage() {
     computeTarget();
     current = target;
     updatePlane(current);
-    setProgress(current);
 
     window.addEventListener('scroll', onViewportChange, { passive: true });
     window.addEventListener('resize', onViewportChange, { passive: true });
@@ -231,7 +252,7 @@ export function LandingPage() {
 
     const start = [...currentPointsRef.current];
     const startTime = performance.now();
-    const duration = 340;
+    const duration = 260;
 
     function tick(now: number) {
       const t = Math.min(1, (now - startTime) / duration);
@@ -261,19 +282,6 @@ export function LandingPage() {
   const s3Visible = Boolean(visibleStages[2]);
   const s4Visible = Boolean(visibleStages[3]);
   const flightPathD = buildFlightPath(corridorH);
-
-  // Smooth aerodynamic launch-in (0 -> 0.08) and sail-away exit (0.90 -> 1.0)
-  const smoothstep = (edge0: number, edge1: number, x: number) => {
-    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-    return t * t * (3 - 2 * t);
-  };
-  const enterT = smoothstep(0.01, 0.09, progress);
-  const exitT = 1 - smoothstep(0.9, 0.99, progress);
-  const planeVisibility = enterT * exitT;
-  const airBuoyancy = Math.sin(progress * Math.PI * 6) * 0.035;
-  const planeScale = 0.72 + 0.28 * planeVisibility + airBuoyancy * planeVisibility;
-  const exitLiftAngle = (1 - exitT) * -10; // Gentle nose-up as it glides away
-  const renderedAngle = planePose.angle + exitLiftAngle;
 
   const cardSurfaceClass =
     'rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_28px_rgba(0,0,0,0.04)] overflow-hidden';
@@ -316,14 +324,14 @@ export function LandingPage() {
           </h1>
           <p
             className="animate-fade-up text-sm sm:text-[15px] text-ink-2 leading-relaxed max-w-md mx-auto"
-            style={{ animationDelay: '60ms' }}
+            style={{ animationDelay: '40ms' }}
           >
             Upload a bank CSV or PDF. Track bills, late invoices, and cash dips without sharing a
             bank password.
           </p>
           <div
             className="animate-fade-up flex flex-wrap items-center justify-center gap-3 pt-2 text-xs"
-            style={{ animationDelay: '120ms' }}
+            style={{ animationDelay: '70ms' }}
           >
             <Link
               href="/signup"
@@ -340,7 +348,7 @@ export function LandingPage() {
           </div>
           <div
             className="animate-fade-up flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] text-muted pt-1"
-            style={{ animationDelay: '180ms' }}
+            style={{ animationDelay: '95ms' }}
           >
             <span>Sample data included</span>
             <span aria-hidden="true">·</span>
@@ -381,8 +389,8 @@ export function LandingPage() {
                     stroke="white"
                     strokeWidth="6"
                     strokeLinecap="round"
-                    strokeDasharray={planePose.pathLen}
-                    strokeDashoffset={Math.max(0, planePose.pathLen * (1 - progress))}
+                    strokeDasharray="1500"
+                    strokeDashoffset="1500"
                   />
                 </mask>
               </defs>
@@ -400,28 +408,28 @@ export function LandingPage() {
               />
             </svg>
 
-            {/* Floating Ground Shadow beneath the Paper Plane (3D Paper Depth Illusion) */}
+            {/* Floating Ground Shadow beneath the Paper Plane (GPU transform-only) */}
             <div
+              ref={shadowRef}
               style={{
-                left: `${planePose.x + 8}px`,
-                top: `${planePose.y + 14}px`,
-                opacity: Number((planeVisibility * 0.22).toFixed(3)),
-                transform: `translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(planeScale * 0.88).toFixed(3)})`,
+                left: 0,
+                top: 0,
+                opacity: 0,
               }}
-              className="absolute will-change-transform blur-[3px]"
+              className="absolute will-change-transform"
             >
               <svg width="42" height="42" viewBox="-22 -22 44 44" className="overflow-visible">
                 <path d="M 19 0 L -15 -12 L -7 0 L -15 12 Z" fill="var(--text-primary)" />
               </svg>
             </div>
 
-            {/* Sleek Aerodynamic Origami Paper Plane with Smooth Launch-In & Sail-Away */}
+            {/* Sleek Aerodynamic Origami Paper Plane (GPU transform-only) */}
             <div
+              ref={planeRef}
               style={{
-                left: `${planePose.x}px`,
-                top: `${planePose.y}px`,
-                opacity: Number(planeVisibility.toFixed(3)),
-                transform: `translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${planeScale.toFixed(3)})`,
+                left: 0,
+                top: 0,
+                opacity: 0,
               }}
               className="absolute will-change-transform"
             >
@@ -502,10 +510,10 @@ export function LandingPage() {
                 <div className="p-5 dot-grid space-y-2.5">
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-300',
+                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
-                    style={{ transitionDelay: '80ms', transitionTimingFunction: 'var(--ease-out)' }}
+                    style={{ transitionDelay: '40ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
                     <div>
                       <div className="font-medium text-ink">Stripe Payout</div>
@@ -515,10 +523,10 @@ export function LandingPage() {
                   </div>
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-300',
+                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
-                    style={{ transitionDelay: '160ms', transitionTimingFunction: 'var(--ease-out)' }}
+                    style={{ transitionDelay: '70ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
                     <div>
                       <div className="font-medium text-ink">
@@ -533,10 +541,10 @@ export function LandingPage() {
                   </div>
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface/80 border border-line flex items-center justify-between transition-[opacity,transform] duration-300',
+                      'p-3.5 rounded-xl bg-surface/80 border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-55 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
-                    style={{ transitionDelay: '240ms', transitionTimingFunction: 'var(--ease-out)' }}
+                    style={{ transitionDelay: '95ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
                     <div className="font-medium text-ink">
                       AWS Cloud
@@ -659,7 +667,7 @@ export function LandingPage() {
                         strokeWidth="2.2"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        style={{ transition: 'stroke 300ms ease' }}
+                        style={{ transition: 'stroke 260ms ease' }}
                       />
                       {displayPoints.map((v, i) => {
                         const cx = indexToX(i);
@@ -668,7 +676,14 @@ export function LandingPage() {
                         return (
                           <g key={WEEK_LABELS[i]}>
                             {isDip && (
-                              <circle cx={cx} cy={cy} r="6.5" fill={curveColor} fillOpacity="0.18" />
+                              <circle
+                                cx={cx}
+                                cy={cy}
+                                r="6.5"
+                                fill={curveColor}
+                                fillOpacity="0.18"
+                                style={{ transition: 'fill 260ms ease' }}
+                              />
                             )}
                             <circle
                               cx={cx}
@@ -677,6 +692,7 @@ export function LandingPage() {
                               fill={isDip ? curveColor : 'var(--bg-surface)'}
                               stroke={curveColor}
                               strokeWidth="1.5"
+                              style={{ transition: 'fill 260ms ease, stroke 260ms ease' }}
                             />
                             {i % 3 === 0 && (
                               <text
@@ -811,10 +827,10 @@ export function LandingPage() {
                 <div className="p-5 dot-grid space-y-3">
                   <div
                     className={cn(
-                      'flex justify-end transition-[opacity,transform] duration-300',
+                      'flex justify-end transition-[opacity,transform] duration-[240ms]',
                       s4Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
-                    style={{ transitionDelay: '60ms', transitionTimingFunction: 'var(--ease-out)' }}
+                    style={{ transitionDelay: '40ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
                     <div className="px-3.5 py-2 rounded-2xl rounded-br-sm bg-ink text-canvas max-w-[85%]">
                       Schedule monthly office rent $2,500
@@ -823,20 +839,20 @@ export function LandingPage() {
                   <div className="space-y-2.5">
                     <div
                       className={cn(
-                        'px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-surface border border-line text-ink max-w-[92%] leading-relaxed transition-[opacity,transform] duration-300',
+                        'px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-surface border border-line text-ink max-w-[92%] leading-relaxed transition-[opacity,transform] duration-[240ms]',
                         s4Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                       )}
-                      style={{ transitionDelay: '160ms', transitionTimingFunction: 'var(--ease-out)' }}
+                      style={{ transitionDelay: '70ms', transitionTimingFunction: 'var(--ease-out)' }}
                     >
                       Drafted a monthly bill for Office Rent ($2,500.00). Confirm below to add it to
                       your forecast.
                     </div>
                     <div
                       className={cn(
-                        'rounded-xl border border-line bg-surface p-3.5 space-y-2.5 transition-[opacity,transform] duration-300',
+                        'rounded-xl border border-line bg-surface p-3.5 space-y-2.5 transition-[opacity,transform] duration-[240ms]',
                         s4Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                       )}
-                      style={{ transitionDelay: '260ms', transitionTimingFunction: 'var(--ease-out)' }}
+                      style={{ transitionDelay: '95ms', transitionTimingFunction: 'var(--ease-out)' }}
                     >
                       <div className="font-medium text-ink">
                         Schedule Office Rent ($2,500.00, monthly)
@@ -973,17 +989,19 @@ export function LandingPage() {
                       </span>
                       <ChevronDown
                         className={cn(
-                          'w-4 h-4 text-muted shrink-0 transition-transform duration-200',
+                          'w-4 h-4 text-muted shrink-0 transition-transform duration-200 [transition-timing-function:var(--ease-out)]',
                           isOpen && 'rotate-180',
                         )}
                         strokeWidth={1.6}
                       />
                     </button>
-                    {isOpen && (
-                      <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed">
-                        {item.a}
+                    <div className="cp-collapse" data-open={isOpen ? 'true' : 'false'}>
+                      <div className="cp-collapse-inner">
+                        <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed">
+                          {item.a}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}

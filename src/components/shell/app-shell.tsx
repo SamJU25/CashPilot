@@ -415,45 +415,47 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 min-w-0">
           <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 pb-28 space-y-6">
-            {user.email_verified === false && !verifyBannerDismissed && (
-              <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
-                <span className="text-ink-2 min-w-0">
-                  Confirm your email (<span className="font-medium text-ink break-all">{user.email}</span>) so password resets work cleanly.
-                </span>
-                <div className="inline-flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={resendingVerify}
-                    onClick={async () => {
-                      setResendingVerify(true);
-                      try {
-                        const r = await api.resendVerification();
-                        toast.success(
-                          r.already_verified
-                            ? 'Email is already verified'
-                            : 'Verification link sent to your email',
-                        );
-                      } catch (err) {
-                        toast.error(err instanceof Error ? err.message : 'Could not resend link');
-                      } finally {
-                        setResendingVerify(false);
-                      }
-                    }}
-                    className="pressable px-3 py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
-                  >
-                    {resendingVerify ? 'Sending…' : 'Resend link'}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Dismiss verification reminder"
-                    onClick={() => setVerifyBannerDismissed(true)}
-                    className="pressable p-1 rounded text-muted hover:text-ink"
-                  >
-                    <X className="w-3.5 h-3.5" strokeWidth={1.5} />
-                  </button>
+            <div className="cp-collapse" data-open={user.email_verified === false && !verifyBannerDismissed ? 'true' : 'false'}>
+              <div className="cp-collapse-inner">
+                <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="text-ink-2 min-w-0">
+                    Confirm your email (<span className="font-medium text-ink break-all">{user.email}</span>) so password resets work cleanly.
+                  </span>
+                  <div className="inline-flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={resendingVerify}
+                      onClick={async () => {
+                        setResendingVerify(true);
+                        try {
+                          const r = await api.resendVerification();
+                          toast.success(
+                            r.already_verified
+                              ? 'Email is already verified'
+                              : 'Verification link sent to your email',
+                          );
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Could not resend link');
+                        } finally {
+                          setResendingVerify(false);
+                        }
+                      }}
+                      className="pressable px-3 py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                    >
+                      {resendingVerify ? 'Sending…' : 'Resend link'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Dismiss verification reminder"
+                      onClick={() => setVerifyBannerDismissed(true)}
+                      className="pressable p-1 rounded text-muted hover:text-ink"
+                    >
+                      <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
               </div>
-            )}
+            </div>
             {hasSampleData && (
               <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-ink-2">
@@ -494,11 +496,11 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
             {/* Day-1 Guided Setup when 0 accounts exist */}
             {loadingData && accounts.length === 0 && tab === 'cash' ? (
               <div className="space-y-6">
-                <div className="h-12 rounded-xl bg-surface border border-line" />
+                <div className="cp-skeleton h-12 rounded-xl bg-surface border border-line" />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
-                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
-                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
+                  <div className="cp-skeleton h-[116px] rounded-xl bg-surface border border-line" />
+                  <div className="cp-skeleton h-[116px] rounded-xl bg-surface border border-line" />
+                  <div className="cp-skeleton h-[116px] rounded-xl bg-surface border border-line" />
                 </div>
               </div>
             ) : loadError && accounts.length === 0 ? (

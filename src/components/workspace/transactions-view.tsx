@@ -265,8 +265,8 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
         <div className="rounded-xl bg-surface border border-line divide-y divide-line">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="h-[52px] px-5 flex items-center justify-between">
-              <div className="h-3 w-48 rounded bg-subtle" />
-              <div className="h-3 w-20 rounded bg-subtle" />
+              <div className="cp-skeleton h-3 w-48 rounded bg-subtle" />
+              <div className="cp-skeleton h-3 w-20 rounded bg-subtle" />
             </div>
           ))}
         </div>

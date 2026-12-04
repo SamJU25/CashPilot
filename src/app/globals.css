@@ -273,6 +273,56 @@
   animation: none !important;
 }
 
+@keyframes cp-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cp-step-in {
+  animation: cp-step-enter 180ms var(--ease-out) both;
+}
+
+.cp-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.cp-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.cp-collapse > .cp-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  visibility: hidden;
+  transition: visibility 0s linear 220ms;
+}
+
+.cp-collapse[data-open='true'] > .cp-collapse-inner {
+  visibility: visible;
+  transition: visibility 0s linear 0s;
+}
+
+@keyframes cp-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.cp-skeleton {
+  animation: cp-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pressable,
   .pressable:active {
@@ -289,7 +339,8 @@
   .cp-dialog[data-state='open'],
   .cp-drawer-right[data-state='open'],
   .cp-popover[data-state='open'],
-  .cp-assistant-panel {
+  .cp-assistant-panel,
+  .cp-step-in {
     animation: cp-fade-in 150ms ease both !important;
   }
 
@@ -298,5 +349,19 @@
   .cp-drawer-right[data-state='closed'],
   .cp-popover[data-state='closed'] {
     animation: cp-fade-out 120ms ease both !important;
+  }
+
+  .cp-collapse {
+    transition: opacity 150ms ease !important;
+  }
+
+  .cp-skeleton {
+    animation: none !important;
+    opacity: 0.72;
+  }
+
+  [data-stage],
+  [data-stage] * {
+    transform: none !important;
   }
 }
