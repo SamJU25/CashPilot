@@ -10,17 +10,17 @@ interface GoogleAuthButtonProps {
 }
 
 export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
-  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<'loading' | 'enabled' | 'disabled' | 'error'>('loading');
 
   useEffect(() => {
     let cancelled = false;
     void api
       .authProviders()
       .then((res) => {
-        if (!cancelled) setGoogleEnabled(Boolean(res.google));
+        if (!cancelled) setStatus(res.google ? 'enabled' : 'disabled');
       })
       .catch(() => {
-        if (!cancelled) setGoogleEnabled(false);
+        if (!cancelled) setStatus('error');
       });
     return () => {
       cancelled = true;
@@ -28,8 +28,13 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
   }, []);
 
   function handleClick() {
-    if (googleEnabled === false) {
-      toast.info('Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env to enable Google sign-in.');
+    if (status === 'loading') return;
+    if (status !== 'enabled') {
+      toast.info(
+        status === 'error'
+          ? 'Google sign-in is temporarily unavailable. Please try again or use email.'
+          : 'Google sign-in is not enabled right now. Please sign in with email.'
+      );
       return;
     }
     const qs = new URLSearchParams({
@@ -44,7 +49,8 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
     <button
       type="button"
       onClick={handleClick}
-      className="pressable w-full py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 inline-flex items-center justify-center gap-2.5"
+      disabled={status === 'loading'}
+      className="pressable w-full py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-60 inline-flex items-center justify-center gap-2.5"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
         <path

@@ -421,6 +421,15 @@ function extractErrorDetail(data: unknown, fallback: string): string {
   return fallback;
 }
 
+function statusFallbackMessage(status: number, fallback: string): string {
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.';
+  if (status === 502 || status === 503 || status === 504) {
+    return 'Server is waking up or temporarily unavailable. Please try again in a few seconds.';
+  }
+  if (status >= 500) return 'Server error. Please try again.';
+  return fallback;
+}
+
 async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = true): Promise<T> {
   const res = await fetchWithAuth(path, init, retryOn401);
 
@@ -428,7 +437,7 @@ async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = tr
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new ApiError(res.status, extractErrorDetail(data, 'Request failed'));
+    throw new ApiError(res.status, extractErrorDetail(data, statusFallbackMessage(res.status, 'Request failed')));
   }
   return data as T;
 }

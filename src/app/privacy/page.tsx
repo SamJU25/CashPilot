@@ -53,10 +53,10 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-ink">3. AI assistant &amp; custom API keys</h2>
             <p>
-              When you ask a question in the AI assistant on a Pro plan or using a custom AI provider key (OpenRouter,
-              OpenAI, or Groq), only the summary context needed to answer your question is sent to the selected model
-              provider. Custom API keys are encrypted at rest before storage and are never returned in plaintext to the
-              browser.
+              When you ask a question in the AI assistant on a Pro plan, with pay-as-you-go tokens, or using a custom AI
+              provider key (OpenRouter, OpenAI, Google Gemini, DeepSeek, Z.ai, or Groq), only the summary context needed
+              to answer your question is sent to the selected model provider. Custom API keys are encrypted at rest
+              before storage and are never returned in plaintext to the browser.
             </p>
           </section>
 
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-semibold text-ink">5. Export &amp; removal</h2>
             <p>
               You can export your categorized ledger to CSV anytime from Transactions, undo individual statement imports,
-              or remove sample data from Settings. To request full workspace deletion, contact your workspace
+              or clear sample data from the workspace banner. To request full workspace deletion, contact your workspace
               administrator or support.
             </p>
           </section>

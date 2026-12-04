@@ -1,57 +1,15 @@
-'use client';
-
-import { useEffect, useState } from 'react';
-import { api, type AuthSession, type Org, type User } from '@/lib/api';
+import { cookies } from 'next/headers';
 import { LandingPage } from '@/components/landing/landing-page';
-import { AppShell } from '@/components/shell/app-shell';
+import { HomeClient } from '@/components/home-client';
 
-export default function HomePage() {
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [loading, setLoading] = useState(true);
+export default async function HomePage() {
+  const cookieStore = await cookies();
+  const hasSessionCookie =
+    cookieStore.has('cp_access') || cookieStore.has('cp_refresh');
 
-  useEffect(() => {
-    let active = true;
-    api
-      .me()
-      .then((s) => {
-        if (active) setSession(s);
-      })
-      .catch(() => {
-        if (active) setSession(null);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-canvas text-xs text-muted">
-        Loading…
-      </div>
-    );
-  }
-
-  if (!session) {
+  if (!hasSessionCookie) {
     return <LandingPage />;
   }
 
-  function handleOrgUpdated(org: Org) {
-    setSession((prev) => (prev ? { ...prev, org } : prev));
-  }
-
-  function handleUserUpdated(user: User) {
-    setSession((prev) => (prev ? { ...prev, user } : prev));
-  }
-
-  return (
-    <AppShell
-      session={session}
-      onOrgUpdated={handleOrgUpdated}
-      onUserUpdated={handleUserUpdated}
-    />
-  );
+  return <HomeClient />;
 }

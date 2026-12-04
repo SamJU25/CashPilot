@@ -55,8 +55,10 @@ export default function TermsPage() {
             <h2 className="text-base font-semibold text-ink">3. Free &amp; Pro plans</h2>
             <p>
               Core statement importing, forecasting, bills, invoices, and APR calculation are available on the Free
-              plan. Pro subscriptions ($12/month unless stated otherwise at checkout) include managed AI assistant
+              plan. Pro subscriptions ($9/month unless stated otherwise at checkout) include managed AI assistant
               monthly token allowances, billed recurringly through Stripe and cancelable anytime via the billing portal.
+              Optional pay-as-you-go AI token top-up packs ($3 per pack) do not expire and are billed as one-time Stripe
+              payments.
             </p>
           </section>
 
