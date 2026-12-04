@@ -27,7 +27,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What is the difference between Free and Pro ($9/mo)?',
-    a: 'Free includes statement imports, 4 to 26-week forecasts, bills and invoices, the loan rate check, and quick built-in answers. Pro ($9/mo) includes the full AI assistant (~380 questions/mo via 2M monthly tokens), plus $3 pay-as-you-go +2M token packs that never expire. You can also stay on Free and connect your own OpenRouter, OpenAI, Gemini, DeepSeek, Z.ai, or Groq key.',
+    a: 'Free includes statement imports, 4 to 26-week forecasts, bills and invoices, the loan rate check, and quick built-in answers. Pro ($9/mo) includes the full AI assistant (~550 questions/mo via 3M monthly tokens), plus $3 pay-as-you-go +2M token packs that never expire. You can also stay on Free and connect your own OpenRouter, OpenAI, Gemini, DeepSeek, Z.ai, or Groq key.',
   },
   {
     q: 'Does the AI guess or estimate my numbers?',
@@ -931,7 +931,7 @@ export function LandingPage() {
                   </p>
                   <ul className="space-y-1.5 text-muted pt-1">
                     <li>· Everything in Free</li>
-                    <li>· Full AI assistant (~380 questions/mo · 2M tokens)</li>
+                    <li>· Full AI assistant (~550 questions/mo · 3M tokens)</li>
                     <li>· Pay-as-you-go +2M token packs ($3, never expire)</li>
                     <li>· Instant spending, runway &amp; 1-click bill/invoice drafts</li>
                   </ul>
