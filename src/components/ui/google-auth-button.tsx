@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { detectBrowserTimezone } from '@/lib/format';
 
 interface GoogleAuthButtonProps {
   currency?: string;
@@ -31,7 +32,11 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
       toast.info('Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend/.env to enable Google sign-in.');
       return;
     }
-    const qs = new URLSearchParams({ next: '/', currency });
+    const qs = new URLSearchParams({
+      next: '/',
+      currency,
+      tz: detectBrowserTimezone(),
+    });
     window.location.href = `/api/v1/auth/google/start?${qs.toString()}`;
   }
 

@@ -10,7 +10,7 @@ import { BrandMark } from '@/components/ui/brand-mark';
 import { GoogleAuthButton } from '@/components/ui/google-auth-button';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
-import { SUPPORTED_CURRENCIES } from '@/lib/format';
+import { detectBrowserTimezone, SUPPORTED_CURRENCIES } from '@/lib/format';
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   value: c.code,
@@ -44,6 +44,7 @@ export default function SignupPage() {
         full_name: fullName.trim(),
         org_name: orgName.trim(),
         base_currency: currency,
+        timezone: detectBrowserTimezone(),
         email: email.trim(),
         password,
       });

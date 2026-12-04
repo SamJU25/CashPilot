@@ -473,6 +473,7 @@ export const api = {
     full_name: string;
     org_name: string;
     base_currency: string;
+    timezone?: string;
   }) =>
     rawFetch<AuthSession>(
       '/api/v1/auth/signup',

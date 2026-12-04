@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api, type BillingStatusResponse, type ByokProvider, type Org, type User } from '@/lib/api';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
-import { formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
+import { detectBrowserTimezone, formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   value: c.code,
@@ -80,10 +80,15 @@ export function OrgSettingsModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    const detectedTz = detectBrowserTimezone();
+    const initialTz =
+      (!org.timezone || org.timezone === 'UTC') && detectedTz && detectedTz !== 'UTC'
+        ? detectedTz
+        : org.timezone || 'UTC';
     setFullName(user.full_name);
     setName(org.name);
     setCurrency(org.base_currency);
-    setTimezone(org.timezone || 'UTC');
+    setTimezone(initialTz);
     setSafetyBuffer(org.safety_buffer);
     setMaxApr(org.max_apr);
     setShowPassword(false);
@@ -216,26 +221,13 @@ export function OrgSettingsModal({
     }
   }
 
-  const browserTz =
-    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+  const browserTz = detectBrowserTimezone();
   const tzOptions = [
-    ...(browserTz ? [{ value: '__auto__', label: `Auto-detect (${browserTz})` }] : []),
     ...SUPPORTED_TIMEZONES,
-    ...(timezone &&
-    timezone !== '__auto__' &&
-    !SUPPORTED_TIMEZONES.some((t) => t.value === timezone)
+    ...(timezone && !SUPPORTED_TIMEZONES.some((t) => t.value === timezone)
       ? [{ value: timezone, label: timezone }]
       : []),
   ];
-
-  function handleTimezoneChange(val: string) {
-    if (val === '__auto__' && browserTz) {
-      setTimezone(browserTz);
-      toast.success(`Timezone set to ${browserTz}`);
-    } else {
-      setTimezone(val);
-    }
-  }
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -334,11 +326,16 @@ export function OrgSettingsModal({
                   <span className="text-muted block">Timezone</span>
                   <SelectField
                     value={timezone}
-                    onChange={handleTimezoneChange}
+                    onChange={setTimezone}
                     options={tzOptions}
                     ariaLabel="Timezone"
                     className="w-full"
                   />
+                  {org.timezone === 'UTC' && timezone !== 'UTC' && browserTz === timezone && (
+                    <p className="text-[11px] text-muted leading-snug pt-0.5">
+                      Detected from your browser. Save changes to apply.
+                    </p>
+                  )}
                 </div>
               </div>
 

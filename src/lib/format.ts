@@ -150,6 +150,16 @@ export const SUPPORTED_CURRENCIES = [
   { code: 'CHF', label: 'CHF · Swiss Franc' },
 ];
 
+export function detectBrowserTimezone(): string {
+  try {
+    const tz =
+      typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+    return tz && tz.length <= 64 ? tz : 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export const SUPPORTED_TIMEZONES = [
   { value: 'Asia/Dhaka', label: 'Asia / Dhaka (GMT+6)' },
   { value: 'UTC', label: 'UTC (GMT+0)' },
