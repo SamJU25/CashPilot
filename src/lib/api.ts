@@ -251,7 +251,13 @@ export interface BillingStatusResponse {
   monthly_token_limit: number;
   topup_token_balance: number;
   tokens_used_period: number;
+  tokens_remaining_period?: number;
   daily_request_limit: number;
+  daily_requests_used?: number;
+  daily_requests_remaining?: number;
+  requests_per_minute_limit?: number;
+  monthly_reset_at?: string | null;
+  daily_reset_at?: string | null;
   pro_price_usd: number;
   pro_default_token_limit: number;
   topup_pack_tokens: number;

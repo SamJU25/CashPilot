@@ -32,6 +32,32 @@ const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
   { value: 'groq', label: 'Groq' },
 ];
 
+function formatResetTimestamp(
+  iso: string | null | undefined,
+  tz: string,
+  mode: 'date' | 'time',
+): string | null {
+  if (!iso) return null;
+  try {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return null;
+    if (mode === 'time') {
+      return new Intl.DateTimeFormat(undefined, {
+        timeZone: tz || 'UTC',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(dt);
+    }
+    return new Intl.DateTimeFormat(undefined, {
+      timeZone: tz || 'UTC',
+      month: 'short',
+      day: 'numeric',
+    }).format(dt);
+  } catch {
+    return null;
+  }
+}
+
 interface OrgSettingsModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -487,8 +513,19 @@ export function OrgSettingsModal({
                   const tier = billing?.plan_tier ?? org.plan_tier ?? 'free';
                   const used = billing?.tokens_used_period ?? org.tokens_used_period ?? 0;
                   const limit = billing?.monthly_token_limit ?? org.monthly_token_limit ?? 0;
+                  const remaining =
+                    billing?.tokens_remaining_period ?? Math.max(0, limit - used);
                   const topupBal = billing?.topup_token_balance ?? org.topup_token_balance ?? 0;
                   const proPrice = billing?.pro_price_usd ?? 9;
+                  const proDefaultLimit = billing?.pro_default_token_limit ?? 3_000_000;
+                  const dailyLimit = billing?.daily_request_limit ?? org.daily_request_limit ?? 200;
+                  const dailyUsed = billing?.daily_requests_used ?? 0;
+                  const dailyRemaining =
+                    billing?.daily_requests_remaining ?? Math.max(0, dailyLimit - dailyUsed);
+                  const rpmLimit = billing?.requests_per_minute_limit ?? 30;
+                  const activeTz = timezone || org.timezone || 'UTC';
+                  const dailyResetLabel = formatResetTimestamp(billing?.daily_reset_at, activeTz, 'time');
+                  const monthlyResetLabel = formatResetTimestamp(billing?.monthly_reset_at, activeTz, 'date');
                   const packTokens = billing?.topup_pack_tokens ?? 2_000_000;
                   const packPrice = billing?.topup_pack_price_usd ?? 3;
                   const packMillions =
@@ -511,10 +548,10 @@ export function OrgSettingsModal({
                               : tier === 'pro'
                                 ? monthlyExhausted
                                   ? `Monthly ${limit.toLocaleString()} AI tokens used. Add a $${packPrice} (+${packMillions}) pack to keep chatting.`
-                                  : `${used.toLocaleString()} / ${limit.toLocaleString()} monthly AI tokens used`
+                                  : `${remaining.toLocaleString()} of ${limit.toLocaleString()} monthly AI tokens left`
                                 : topupBal > 0
-                                  ? 'Pay-As-You-Go AI active with non-expiring token credits.'
-                                  : `Core forecasts, statements, bills & invoices. Upgrade to Pro ($${proPrice}/mo) for full AI.`}
+                                  ? `Pay-As-You-Go active · ${topupBal.toLocaleString()} tokens left`
+                                  : `Quick assistant included. Upgrade to Pro ($${proPrice}/mo) for full AI.`}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -594,14 +631,79 @@ export function OrgSettingsModal({
                           />
                         </div>
                       )}
-                      {topupBal > 0 && !org.has_byok_key && (
-                        <div className="flex items-center justify-between text-[11px] text-muted pt-0.5">
-                          <span>Pay-as-you-go balance (never expires)</span>
-                          <span className="font-medium text-ink tabular-nums">
-                            {topupBal.toLocaleString()} tokens left
-                          </span>
-                        </div>
-                      )}
+
+                      <div className="pt-2 border-t border-line/70 space-y-1.5 text-[11px]">
+                        {org.has_byok_key ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Token allowance</span>
+                              <span className="font-medium text-ink">Unlimited (your API key)</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Rate limit</span>
+                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
+                            </div>
+                          </>
+                        ) : tier === 'pro' ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>
+                                Monthly tokens{monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}
+                              </span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {used.toLocaleString()} / {limit.toLocaleString()} used
+                              </span>
+                            </div>
+                            {topupBal > 0 && (
+                              <div className="flex items-center justify-between gap-2 text-muted">
+                                <span>Pay-as-you-go reserve (never expires)</span>
+                                <span className="font-medium text-ink tabular-nums">
+                                  {topupBal.toLocaleString()} left
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>
+                                Daily AI cap{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
+                              </span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {dailyUsed} / {dailyLimit} today ({dailyRemaining} left)
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Burst rate limit</span>
+                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Managed AI tokens</span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {topupBal > 0
+                                  ? `${topupBal.toLocaleString()} PAYG left`
+                                  : `0 (Pro: ${proDefaultLimit.toLocaleString()}/mo)`}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>
+                                {topupBal > 0
+                                  ? `Daily AI cap${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`
+                                  : 'Quick assistant'}
+                              </span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {topupBal > 0
+                                  ? `${dailyUsed} / ${dailyLimit} today`
+                                  : `Unlimited · Pro adds ${dailyLimit}/day full AI`}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Rate limit</span>
+                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
                     </>
                   );
                 })()}
