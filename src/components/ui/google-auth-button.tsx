@@ -28,13 +28,8 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
   }, []);
 
   function handleClick() {
-    if (status === 'loading') return;
-    if (status !== 'enabled') {
-      toast.info(
-        status === 'error'
-          ? 'Google sign-in is temporarily unavailable. Please try again or use email.'
-          : 'Google sign-in is not enabled right now. Please sign in with email.'
-      );
+    if (status === 'disabled') {
+      toast.info('Google sign-in is not enabled right now. Please sign in with email.');
       return;
     }
     const qs = new URLSearchParams({
@@ -49,8 +44,7 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
     <button
       type="button"
       onClick={handleClick}
-      disabled={status === 'loading'}
-      className="pressable w-full py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-60 inline-flex items-center justify-center gap-2.5"
+      className="pressable w-full py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 inline-flex items-center justify-center gap-2.5"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
         <path
