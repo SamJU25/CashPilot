@@ -812,7 +812,7 @@ export function OrgSettingsModal({
                       id="settings-byok-key"
                       value={byokKeyInput}
                       onChange={(e) => setByokKeyInput(e.target.value)}
-                      placeholder={org.has_byok_key ? 'Enter new key to replace' : 'sk-...'}
+                      placeholder={org.has_byok_key ? 'Enter new key to replace' : 'Paste your provider API key'}
                       className="bg-surface"
                     />
                   </div>
