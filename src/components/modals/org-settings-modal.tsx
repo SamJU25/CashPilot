@@ -90,7 +90,7 @@ export function OrgSettingsModal({
   const [billingBusy, setBillingBusy] = useState(false);
   const [topupBusy, setTopupBusy] = useState(false);
   const [showByok, setShowByok] = useState(false);
-  const [byokProvider, setByokProvider] = useState<ByokProvider>('openrouter');
+  const [byokProvider, setByokProvider] = useState<ByokProvider | ''>('');
   const [byokModel, setByokModel] = useState('');
   const [byokKeyInput, setByokKeyInput] = useState('');
   const [byokSaving, setByokSaving] = useState(false);
@@ -117,7 +117,7 @@ export function OrgSettingsModal({
     setConfirmPassword('');
     setSuggestedBuffer(null);
     setShowByok(false);
-    setByokProvider((org.byok_provider as ByokProvider) || 'openrouter');
+    setByokProvider((org.byok_provider as ByokProvider) || '');
     setByokModel(org.byok_model || '');
     setByokKeyInput('');
     setFetchedModels([]);
@@ -738,6 +738,7 @@ export function OrgSettingsModal({
                           if (v !== org.byok_provider) setByokModel('');
                         }}
                         options={BYOK_PROVIDER_OPTIONS}
+                        placeholder="Select provider"
                         ariaLabel="AI provider"
                         className="w-full bg-surface"
                       />
@@ -747,11 +748,13 @@ export function OrgSettingsModal({
                         <label htmlFor="settings-byok-model" className="text-muted">
                           Model (optional)
                         </label>
-                        {(byokKeyInput.trim() || (org.has_byok_key && org.byok_provider === byokProvider)) && (
+                        {byokProvider &&
+                          (byokKeyInput.trim() || (org.has_byok_key && org.byok_provider === byokProvider)) && (
                           <button
                             type="button"
                             disabled={loadingModels}
                             onClick={async () => {
+                              if (!byokProvider) return;
                               setLoadingModels(true);
                               try {
                                 const res = await api.listByokModels(org.id, {
@@ -821,6 +824,10 @@ export function OrgSettingsModal({
                       type="button"
                       disabled={byokSaving}
                       onClick={async () => {
+                        if (!byokProvider) {
+                          toast.error('Select a provider first');
+                          return;
+                        }
                         if (!org.has_byok_key && !byokKeyInput.trim()) {
                           toast.error('Enter an API key first');
                           return;
@@ -854,8 +861,10 @@ export function OrgSettingsModal({
                           try {
                             const updated = await api.updateByok(org.id, { clear_key: true });
                             onUpdated(updated);
+                            setByokProvider('');
                             setByokModel('');
                             setByokKeyInput('');
+                            setFetchedModels([]);
                             toast.success('Custom AI key removed');
                           } catch (err) {
                             toast.error(err instanceof Error ? err.message : 'Could not remove key');
