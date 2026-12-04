@@ -496,10 +496,12 @@ export function OrgSettingsModal({
                       ? `${packTokens / 1_000_000}M`
                       : packTokens.toLocaleString();
                   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+                  const monthlyExhausted = tier === 'pro' && limit > 0 && used >= limit;
+                  const showTopupButton = !org.has_byok_key && monthlyExhausted;
                   return (
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="space-y-0.5">
+                        <div className="space-y-0.5 min-w-0 flex-1">
                           <div className="font-medium text-ink">
                             {tier === 'pro' ? `Pro plan ($${proPrice}/mo)` : 'Free plan ($0/mo)'}
                           </div>
@@ -507,40 +509,15 @@ export function OrgSettingsModal({
                             {org.has_byok_key
                               ? `Using custom ${org.byok_provider ?? 'AI'} key (••••${org.byok_key_last4 ?? '****'})`
                               : tier === 'pro'
-                                ? `${used.toLocaleString()} / ${limit.toLocaleString()} monthly AI tokens used`
+                                ? monthlyExhausted
+                                  ? `Monthly ${limit.toLocaleString()} AI tokens used. Add a $${packPrice} (+${packMillions}) pack to keep chatting.`
+                                  : `${used.toLocaleString()} / ${limit.toLocaleString()} monthly AI tokens used`
                                 : topupBal > 0
                                   ? 'Pay-As-You-Go AI active with non-expiring token credits.'
-                                  : `Forecasts, CSV/PDF imports, bills & invoices. Upgrade ($${proPrice}/mo) or buy a $${packPrice} top-up pack.`}
+                                  : `Core forecasts, statements, bills & invoices. Upgrade to Pro ($${proPrice}/mo) for full AI.`}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {!org.has_byok_key && (
-                            <button
-                              type="button"
-                              disabled={topupBusy || billingBusy}
-                              onClick={async () => {
-                                if (!billing?.topup_configured) {
-                                  setShowByok(true);
-                                  toast.info(
-                                    'Pay-as-you-go checkout is not enabled yet. Connect your own API key below or contact support.',
-                                  );
-                                  return;
-                                }
-                                setTopupBusy(true);
-                                try {
-                                  const res = await api.createTopupCheckout(org.id);
-                                  if (res.url) window.location.href = res.url;
-                                } catch (err) {
-                                  toast.error(err instanceof Error ? err.message : 'Top-up checkout failed');
-                                } finally {
-                                  setTopupBusy(false);
-                                }
-                              }}
-                              className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
-                            >
-                              {topupBusy ? 'Opening…' : `+${packMillions} tokens ($${packPrice})`}
-                            </button>
-                          )}
                           <button
                             type="button"
                             disabled={
@@ -580,6 +557,33 @@ export function OrgSettingsModal({
                                   : 'Pro active'
                                 : `Upgrade ($${proPrice}/mo)`}
                           </button>
+                          {showTopupButton && (
+                            <button
+                              type="button"
+                              disabled={topupBusy || billingBusy}
+                              onClick={async () => {
+                                if (!billing?.topup_configured) {
+                                  setShowByok(true);
+                                  toast.info(
+                                    'Pay-as-you-go checkout is not enabled yet. Connect your own API key below or contact support.',
+                                  );
+                                  return;
+                                }
+                                setTopupBusy(true);
+                                try {
+                                  const res = await api.createTopupCheckout(org.id);
+                                  if (res.url) window.location.href = res.url;
+                                } catch (err) {
+                                  toast.error(err instanceof Error ? err.message : 'Top-up checkout failed');
+                                } finally {
+                                  setTopupBusy(false);
+                                }
+                              }}
+                              className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                            >
+                              {topupBusy ? 'Opening…' : `+${packMillions} tokens ($${packPrice})`}
+                            </button>
+                          )}
                         </div>
                       </div>
                       {tier === 'pro' && limit > 0 && !org.has_byok_key && (
