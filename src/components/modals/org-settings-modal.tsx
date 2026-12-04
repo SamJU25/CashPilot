@@ -1,0 +1,733 @@
+'use client';
+
+import * as Dialog from '@radix-ui/react-dialog';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, CreditCard, KeyRound, Lock, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { api, type BillingStatusResponse, type ByokProvider, type Org, type User } from '@/lib/api';
+import { PasswordInput } from '@/components/ui/password-input';
+import { SelectField } from '@/components/ui/select-field';
+import { formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
+
+const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
+  value: c.code,
+  label: c.label,
+}));
+
+const BYOK_DEFAULT_MODELS: Record<ByokProvider, string> = {
+  openrouter: 'google/gemini-2.5-flash-lite',
+  openai: 'gpt-5.4-nano',
+  gemini: 'gemini-2.5-flash-lite',
+  deepseek: 'deepseek-chat',
+  zai: 'glm-4.7-flash',
+  groq: 'llama-3.3-70b-versatile',
+};
+
+const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
+  { value: 'openrouter', label: 'OpenRouter' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'gemini', label: 'Google Gemini' },
+  { value: 'deepseek', label: 'DeepSeek' },
+  { value: 'zai', label: 'Z.ai (GLM)' },
+  { value: 'groq', label: 'Groq' },
+];
+
+interface OrgSettingsModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  focusSection?: 'general' | 'plan';
+  user: User;
+  org: Org;
+  onUserUpdated: (user: User) => void;
+  onUpdated: (org: Org) => void;
+}
+
+export function OrgSettingsModal({
+  open,
+  onOpenChange,
+  focusSection = 'general',
+  user,
+  org,
+  onUserUpdated,
+  onUpdated,
+}: OrgSettingsModalProps) {
+  const planSectionRef = useRef<HTMLElement>(null);
+  const [fullName, setFullName] = useState(user.full_name);
+  const [name, setName] = useState(org.name);
+  const [currency, setCurrency] = useState(org.base_currency);
+  const [timezone, setTimezone] = useState(org.timezone || 'UTC');
+  const [safetyBuffer, setSafetyBuffer] = useState(org.safety_buffer);
+  const [suggestedBuffer, setSuggestedBuffer] = useState<number | null>(null);
+  const [maxApr, setMaxApr] = useState(org.max_apr);
+  const [saving, setSaving] = useState(false);
+
+  // Collapsible Change Password state
+  const [showPassword, setShowPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Billing & Optional BYOK state
+  const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [topupBusy, setTopupBusy] = useState(false);
+  const [showByok, setShowByok] = useState(false);
+  const [byokProvider, setByokProvider] = useState<ByokProvider>('openrouter');
+  const [byokModel, setByokModel] = useState('');
+  const [byokKeyInput, setByokKeyInput] = useState('');
+  const [byokSaving, setByokSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setFullName(user.full_name);
+    setName(org.name);
+    setCurrency(org.base_currency);
+    setTimezone(org.timezone || 'UTC');
+    setSafetyBuffer(org.safety_buffer);
+    setMaxApr(org.max_apr);
+    setShowPassword(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setSuggestedBuffer(null);
+    setShowByok(false);
+    setByokProvider((org.byok_provider as ByokProvider) || 'openrouter');
+    setByokModel(org.byok_model || '');
+    setByokKeyInput('');
+
+    if (focusSection === 'plan') {
+      requestAnimationFrame(() => {
+        planSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    void api
+      .getBillingStatus(org.id)
+      .then((b) => {
+        if (!cancelled) setBilling(b);
+      })
+      .catch(() => {
+        // Ignore non-critical billing fetch errors
+      });
+
+    void api
+      .getForecast(org.id, 30)
+      .then((fc) => {
+        if (cancelled) return;
+        const monthlyOut = fc.baseline.weeks.reduce(
+          (sum, w) => sum + (Number(w.outflows) || 0),
+          0,
+        );
+        if (monthlyOut <= 0) {
+          setSuggestedBuffer(0);
+          return;
+        }
+        const rounded =
+          monthlyOut >= 1000 ? Math.round(monthlyOut / 100) * 100 : Math.round(monthlyOut);
+        setSuggestedBuffer(rounded);
+      })
+      .catch(() => {
+        if (!cancelled) setSuggestedBuffer(0);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, org, open, focusSection]);
+
+  async function handleSaveAll(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanFullName = fullName.trim();
+    const cleanOrgName = name.trim();
+    if (!cleanFullName) {
+      toast.error('Full name is required');
+      return;
+    }
+    if (!cleanOrgName) {
+      toast.error('Company name is required');
+      return;
+    }
+
+    const hasLocalPassword = user.has_password !== false;
+    const wantsPasswordChange = Boolean(currentPassword || newPassword || confirmPassword);
+    if (wantsPasswordChange) {
+      if (hasLocalPassword && !currentPassword) {
+        toast.error('Enter your current password');
+        return;
+      }
+      if (newPassword.length < 8) {
+        toast.error('New password must be at least 8 characters');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        toast.error('New passwords do not match');
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      // Validate password change first so an incorrect password never leaves half-saved org settings
+      if (wantsPasswordChange) {
+        await api.changePassword({
+          ...(hasLocalPassword ? { current_password: currentPassword } : {}),
+          new_password: newPassword,
+        });
+        if (!hasLocalPassword) {
+          onUserUpdated({ ...user, has_password: true });
+        }
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      }
+      const tasks: Promise<unknown>[] = [];
+      if (cleanFullName !== user.full_name) {
+        tasks.push(
+          api.updateProfile({ full_name: cleanFullName }).then((u) => {
+            onUserUpdated(u);
+          }),
+        );
+      }
+      tasks.push(
+        api
+          .updateOrg(org.id, {
+            name: cleanOrgName,
+            base_currency: currency,
+            timezone,
+            safety_buffer: safetyBuffer || '0',
+            max_apr: maxApr || '36',
+          })
+          .then((updated) => {
+            onUpdated(updated);
+          }),
+      );
+      await Promise.all(tasks);
+      toast.success(
+        wantsPasswordChange
+          ? 'Settings and password updated'
+          : 'Settings saved',
+      );
+      onOpenChange(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const browserTz =
+    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+  const tzOptions = [
+    ...(browserTz ? [{ value: '__auto__', label: `Auto-detect (${browserTz})` }] : []),
+    ...SUPPORTED_TIMEZONES,
+    ...(timezone &&
+    timezone !== '__auto__' &&
+    !SUPPORTED_TIMEZONES.some((t) => t.value === timezone)
+      ? [{ value: timezone, label: timezone }]
+      : []),
+  ];
+
+  function handleTimezoneChange(val: string) {
+    if (val === '__auto__' && browserTz) {
+      setTimezone(browserTz);
+      toast.success(`Timezone set to ${browserTz}`);
+    } else {
+      setTimezone(val);
+    }
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/40 z-50" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col">
+          {/* Header */}
+          <div className="px-6 pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
+            <div>
+              <Dialog.Title className="text-sm font-semibold text-ink">
+                Settings &amp; profile
+              </Dialog.Title>
+              <Dialog.Description className="text-xs text-muted mt-0.5">
+                Your account, workspace defaults, and password
+              </Dialog.Description>
+            </div>
+            <Dialog.Close
+              className="pressable p-1 rounded-md text-muted hover:text-ink"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            </Dialog.Close>
+          </div>
+
+          {/* Single Scrollable Body */}
+          <form
+            id="settings-form"
+            onSubmit={handleSaveAll}
+            className="p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs"
+          >
+            {/* Profile Section */}
+            <section className="space-y-3.5">
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
+                <div className="w-9 h-9 rounded-full bg-ink text-canvas flex items-center justify-center text-xs font-semibold shrink-0">
+                  {getInitials(fullName || user.full_name)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-ink truncate" title={fullName || user.full_name}>
+                    {fullName || user.full_name}
+                  </div>
+                  <div className="text-muted truncate" title={user.email}>
+                    {user.email}
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded-md bg-subtle text-ink-2 capitalize text-[11px] font-medium shrink-0">
+                  {user.role}
+                </span>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-muted">Full name</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                />
+              </label>
+            </section>
+
+            {/* Workspace Section */}
+            <section className="pt-5 border-t border-line space-y-3.5">
+              <div className="font-medium text-ink">Workspace</div>
+
+              <label className="block space-y-1.5">
+                <span className="text-muted">Company name</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Base currency</span>
+                  <SelectField
+                    value={currency}
+                    onChange={setCurrency}
+                    options={CURRENCY_OPTIONS}
+                    ariaLabel="Base currency"
+                    className="w-full"
+                  />
+                  {currency !== org.base_currency && (
+                    <p className="text-[11px] text-warning leading-snug pt-0.5">
+                      Changing currency updates symbols only. Review your safety buffer below.
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Timezone</span>
+                  <SelectField
+                    value={timezone}
+                    onChange={handleTimezoneChange}
+                    options={tzOptions}
+                    ariaLabel="Timezone"
+                    className="w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="org-safety-buffer" className="block text-muted">
+                    Safety buffer ({currency})
+                  </label>
+                  <input
+                    id="org-safety-buffer"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={safetyBuffer}
+                    onChange={(e) => setSafetyBuffer(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                  />
+                  {suggestedBuffer !== null && suggestedBuffer > 0 ? (
+                    Math.abs((Number(safetyBuffer) || 0) - suggestedBuffer) < 1 ? (
+                      <p className="text-[11px] text-muted leading-snug">
+                        Matches ~1 month of projected expenses.
+                      </p>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSafetyBuffer(suggestedBuffer.toFixed(2))}
+                        className="text-[11px] text-accent hover:underline text-left leading-snug"
+                      >
+                        Use 1-mo expenses (~
+                        {formatMoney(suggestedBuffer, currency, { decimals: false })})
+                      </button>
+                    )
+                  ) : (
+                    <p className="text-[11px] text-muted leading-snug">
+                      Recommended: ~1 month of expenses
+                      {suggestedBuffer === 0 ? ' (import a CSV or add bills to estimate).' : '.'}
+                    </p>
+                  )}
+                </div>
+
+                <label className="block space-y-1.5">
+                  <span className="text-muted">Max fair APR (%)</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={1}
+                    max={500}
+                    step="0.5"
+                    value={maxApr}
+                    onChange={(e) => setMaxApr(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                  />
+                </label>
+              </div>
+            </section>
+
+            {/* Collapsible Password Section */}
+            <section className="pt-5 border-t border-line space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80"
+              >
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <Lock className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
+                  {user.has_password === false ? 'Set password (optional)' : 'Change password'}
+                </span>
+                {showPassword ? (
+                  <ChevronDown className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                )}
+              </button>
+
+              {showPassword && (
+                <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+                  {user.has_password !== false && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="settings-current-password" className="block text-muted">
+                        Current password
+                      </label>
+                      <PasswordInput
+                        id="settings-current-password"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        className="bg-surface"
+                      />
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label htmlFor="settings-new-password" className="block text-muted">
+                        New password
+                      </label>
+                      <PasswordInput
+                        id="settings-new-password"
+                        minLength={8}
+                        autoComplete="new-password"
+                        placeholder="Min 8 characters"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className="bg-surface"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="settings-confirm-password" className="block text-muted">
+                        Confirm new password
+                      </label>
+                      <PasswordInput
+                        id="settings-confirm-password"
+                        minLength={8}
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="bg-surface"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Plan, AI Token Quota & Optional BYOK */}
+            <section ref={planSectionRef} className="pt-5 border-t border-line space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 font-medium text-ink">
+                  <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
+                  Plan &amp; Billing
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-subtle text-[11px] font-medium text-ink uppercase">
+                  {org.has_byok_key
+                    ? `${billing?.plan_tier ?? org.plan_tier ?? 'free'} · Custom key`
+                    : (billing?.plan_tier ?? org.plan_tier ?? 'free')}
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-2.5">
+                {(() => {
+                  const tier = billing?.plan_tier ?? org.plan_tier ?? 'free';
+                  const used = billing?.tokens_used_period ?? org.tokens_used_period ?? 0;
+                  const limit = billing?.monthly_token_limit ?? org.monthly_token_limit ?? 0;
+                  const topupBal = billing?.topup_token_balance ?? org.topup_token_balance ?? 0;
+                  const proPrice = billing?.pro_price_usd ?? 9;
+                  const packTokens = billing?.topup_pack_tokens ?? 2_000_000;
+                  const packPrice = billing?.topup_pack_price_usd ?? 3;
+                  const packMillions =
+                    packTokens % 1_000_000 === 0
+                      ? `${packTokens / 1_000_000}M`
+                      : packTokens.toLocaleString();
+                  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="font-medium text-ink">
+                            {tier === 'pro' ? `Pro plan ($${proPrice}/mo)` : 'Free plan ($0/mo)'}
+                          </div>
+                          <div className="text-[11px] text-muted">
+                            {org.has_byok_key
+                              ? `Using custom ${org.byok_provider ?? 'AI'} key (••••${org.byok_key_last4 ?? '****'})`
+                              : tier === 'pro'
+                                ? `${used.toLocaleString()} / ${limit.toLocaleString()} monthly AI tokens used`
+                                : topupBal > 0
+                                  ? 'Pay-As-You-Go AI active with non-expiring token credits.'
+                                  : `Forecasts, CSV/PDF imports, bills & invoices. Upgrade ($${proPrice}/mo) or buy a $${packPrice} top-up pack.`}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {!org.has_byok_key && (
+                            <button
+                              type="button"
+                              disabled={topupBusy || billingBusy}
+                              onClick={async () => {
+                                if (!billing?.topup_configured) {
+                                  setShowByok(true);
+                                  toast.info(
+                                    'Pay-as-you-go checkout is not enabled yet. Connect your own API key below or contact support.',
+                                  );
+                                  return;
+                                }
+                                setTopupBusy(true);
+                                try {
+                                  const res = await api.createTopupCheckout(org.id);
+                                  if (res.url) window.location.href = res.url;
+                                } catch (err) {
+                                  toast.error(err instanceof Error ? err.message : 'Top-up checkout failed');
+                                } finally {
+                                  setTopupBusy(false);
+                                }
+                              }}
+                              className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                            >
+                              {topupBusy ? 'Opening…' : `+${packMillions} tokens ($${packPrice})`}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={
+                              billingBusy || topupBusy || (tier === 'pro' && billing?.billing_provider !== 'stripe')
+                            }
+                            onClick={async () => {
+                              if (tier === 'pro' && billing?.billing_provider !== 'stripe') {
+                                return;
+                              }
+                              if (!billing?.stripe_configured) {
+                                setShowByok(true);
+                                toast.info(
+                                  'Online checkout is not enabled yet. Connect your own API key below or contact support.',
+                                );
+                                return;
+                              }
+                              setBillingBusy(true);
+                              try {
+                                const res =
+                                  tier === 'pro' && billing.billing_provider === 'stripe'
+                                    ? await api.createBillingPortal(org.id)
+                                    : await api.createCheckout(org.id);
+                                if (res.url) window.location.href = res.url;
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Billing action failed');
+                              } finally {
+                                setBillingBusy(false);
+                              }
+                            }}
+                            className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40 shrink-0"
+                          >
+                            {billingBusy
+                              ? 'Opening…'
+                              : tier === 'pro'
+                                ? billing?.billing_provider === 'stripe'
+                                  ? 'Manage billing'
+                                  : 'Pro active'
+                                : `Upgrade ($${proPrice}/mo)`}
+                          </button>
+                        </div>
+                      </div>
+                      {tier === 'pro' && limit > 0 && !org.has_byok_key && (
+                        <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
+                          <div
+                            className="h-full bg-accent transition-[width] duration-300"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+                      {topupBal > 0 && !org.has_byok_key && (
+                        <div className="flex items-center justify-between text-[11px] text-muted pt-0.5">
+                          <span>Pay-as-you-go balance (never expires)</span>
+                          <span className="font-medium text-ink tabular-nums">
+                            {topupBal.toLocaleString()} tokens left
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowByok((v) => !v)}
+                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80"
+              >
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <KeyRound className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
+                  Use your own AI key (optional)
+                </span>
+                {showByok ? (
+                  <ChevronDown className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-muted" strokeWidth={1.5} />
+                )}
+              </button>
+
+              {showByok && (
+                <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+                  <p className="text-[11px] text-muted leading-snug">
+                    Encrypted on save and never shown again. Connect your own OpenRouter, OpenAI,
+                    Gemini, DeepSeek, Z.ai, or Groq key to skip monthly limits.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <span className="text-muted block">Provider</span>
+                      <SelectField
+                        value={byokProvider}
+                        onChange={(v) => setByokProvider(v as ByokProvider)}
+                        options={BYOK_PROVIDER_OPTIONS}
+                        ariaLabel="AI provider"
+                        className="w-full bg-surface"
+                      />
+                    </div>
+                    <label className="block space-y-1.5">
+                      <span className="text-muted">Model (optional)</span>
+                      <input
+                        type="text"
+                        value={byokModel}
+                        onChange={(e) => setByokModel(e.target.value)}
+                        placeholder={BYOK_DEFAULT_MODELS[byokProvider]}
+                        className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink"
+                      />
+                    </label>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="settings-byok-key" className="block text-muted">
+                      API key {org.has_byok_key ? `(saved · ••••${org.byok_key_last4})` : ''}
+                    </label>
+                    <PasswordInput
+                      id="settings-byok-key"
+                      value={byokKeyInput}
+                      onChange={(e) => setByokKeyInput(e.target.value)}
+                      placeholder={org.has_byok_key ? 'Enter new key to replace' : 'sk-...'}
+                      className="bg-surface"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={byokSaving}
+                      onClick={async () => {
+                        if (!org.has_byok_key && !byokKeyInput.trim()) {
+                          toast.error('Enter an API key first');
+                          return;
+                        }
+                        setByokSaving(true);
+                        try {
+                          const updated = await api.updateByok(org.id, {
+                            provider: byokProvider,
+                            model: byokModel.trim(),
+                            ...(byokKeyInput.trim() ? { api_key: byokKeyInput.trim() } : {}),
+                          });
+                          onUpdated(updated);
+                          setByokKeyInput('');
+                          toast.success('Custom AI key saved');
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Could not save key');
+                        } finally {
+                          setByokSaving(false);
+                        }
+                      }}
+                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                    >
+                      {byokSaving ? 'Saving…' : 'Save key'}
+                    </button>
+                    {org.has_byok_key && (
+                      <button
+                        type="button"
+                        disabled={byokSaving}
+                        onClick={async () => {
+                          setByokSaving(true);
+                          try {
+                            const updated = await api.updateByok(org.id, { clear_key: true });
+                            onUpdated(updated);
+                            setByokModel('');
+                            setByokKeyInput('');
+                            toast.success('Custom AI key removed');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : 'Could not remove key');
+                          } finally {
+                            setByokSaving(false);
+                          }
+                        }}
+                        className="pressable px-3 py-1.5 rounded-lg border border-line text-critical hover:bg-critical/10 disabled:opacity-40"
+                      >
+                        Remove key
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          </form>
+
+          {/* Clean Footer */}
+          <div className="px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">
+            <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
+              Cancel
+            </Dialog.Close>
+            <button
+              type="submit"
+              form="settings-form"
+              disabled={saving}
+              className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

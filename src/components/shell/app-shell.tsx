@@ -1,0 +1,651 @@
+'use client';
+
+import * as Popover from '@radix-ui/react-popover';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronDown, CreditCard, LogOut, Percent, Settings, Shield, Upload, X } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  api,
+  setAuthExpiredHandler,
+  type AuthSession,
+  type BankAccount,
+  type CustomerInvoice,
+  type ImportBatch,
+  type Org,
+  type ScheduledBill,
+  type User,
+} from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { BrandMark } from '@/components/ui/brand-mark';
+import { getInitials } from '@/lib/format';
+import { LoanAprModal } from '@/components/modals/loan-apr-modal';
+import { OrgSettingsModal } from '@/components/modals/org-settings-modal';
+import { StatementImportModal } from '@/components/modals/statement-import-modal';
+import { AccountsView } from '@/components/workspace/accounts-view';
+import { CashFlowView } from '@/components/workspace/cash-flow-view';
+import { TransactionsView } from '@/components/workspace/transactions-view';
+import { BillsArView } from '@/components/workspace/bills-ar-view';
+import { AssistantPanel, clearChatStorage } from './assistant-panel';
+
+export type WorkspaceTab = 'cash' | 'transactions' | 'bills' | 'accounts';
+
+const TABS: { id: WorkspaceTab; label: string }[] = [
+  { id: 'cash', label: 'Cash flow' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'bills', label: 'Bills & invoices' },
+  { id: 'accounts', label: 'Accounts' },
+];
+
+interface AppShellProps {
+  session: AuthSession;
+  onOrgUpdated: (org: Org) => void;
+  onUserUpdated: (user: User) => void;
+}
+
+export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps) {
+  const [tab, setTab] = useState<WorkspaceTab>('cash');
+  const [billsSub, setBillsSub] = useState<'ap' | 'ar'>('ap');
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<'general' | 'plan'>('general');
+  const [aprOpen, setAprOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [orgMenuOpen, setOrgMenuOpen] = useState(false);
+
+  const [accounts, setAccounts] = useState<BankAccount[]>([]);
+  const [imports, setImports] = useState<ImportBatch[]>([]);
+  const [bills, setBills] = useState<ScheduledBill[]>([]);
+  const [invoices, setInvoices] = useState<CustomerInvoice[]>([]);
+  const [loadingData, setLoadingData] = useState(true);
+  const [loadingSample, setLoadingSample] = useState(false);
+  const [confirmClearSample, setConfirmClearSample] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false);
+  const [resendingVerify, setResendingVerify] = useState(false);
+
+  const { org, user } = session;
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [accs, imps, bls, invs] = await Promise.all([
+        api.listAccounts(org.id),
+        api.listImports(org.id),
+        api.listBills(org.id),
+        api.listInvoices(org.id),
+      ]);
+      setAccounts(accs);
+      setImports(imps);
+      setBills(bls);
+      setInvoices(invs);
+      setRefreshKey((k) => k + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not load workspace data');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [org.id]);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  useEffect(() => {
+    setAuthExpiredHandler(() => {
+      clearChatStorage();
+      window.location.href = '/login?expired=1';
+    });
+    return () => setAuthExpiredHandler(null);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const billingResult = url.searchParams.get('billing');
+    if (!billingResult) return;
+
+    url.searchParams.delete('billing');
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+
+    if (billingResult === 'canceled') {
+      toast.info('Checkout canceled');
+      return;
+    }
+
+    let cancelled = false;
+    const message =
+      billingResult === 'topup_success'
+        ? 'Extra AI tokens added to your workspace'
+        : 'Pro subscription activated';
+    toast.success(message);
+
+    void api
+      .me()
+      .then((fresh) => {
+        if (!cancelled) onOrgUpdated(fresh.org);
+      })
+      .catch(() => {
+        // Ignore transient sync error
+      });
+
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      void api
+        .me()
+        .then((fresh) => {
+          if (!cancelled) onOrgUpdated(fresh.org);
+        })
+        .catch(() => {
+          // Ignore transient sync error
+        });
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [onOrgUpdated]);
+
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // Ignore if already expired
+    }
+    clearChatStorage();
+    toast.success('Signed out');
+    window.location.href = '/';
+  }
+
+  function navigateToTab(nextTab: WorkspaceTab, sub?: 'ap' | 'ar') {
+    if (sub) setBillsSub(sub);
+    setTab(nextTab);
+  }
+
+  async function syncOrgFromSession() {
+    try {
+      const fresh = await api.me();
+      onOrgUpdated(fresh.org);
+    } catch {
+      // Ignore if session refresh failed (handled elsewhere)
+    }
+  }
+
+  async function handleLoadSample() {
+    setLoadingSample(true);
+    try {
+      const res = await api.loadSampleData(org.id);
+      if (res.seeded) {
+        toast.success('Sample business loaded');
+      } else {
+        toast.info(res.message || 'Workspace already has data');
+      }
+      await Promise.all([refreshAll(), syncOrgFromSession()]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not load sample business');
+    } finally {
+      setLoadingSample(false);
+    }
+  }
+
+  async function handleClearSample() {
+    setLoadingSample(true);
+    try {
+      await api.clearSampleData(org.id);
+      toast.success('Sample data cleared');
+      setConfirmClearSample(false);
+      setTab('cash');
+      await Promise.all([refreshAll(), syncOrgFromSession()]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not clear sample data');
+    } finally {
+      setLoadingSample(false);
+    }
+  }
+
+  const reviewCount = imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null).length;
+  const hasSampleData = imports.some((b) => b.filename === 'sample_business_statement.csv');
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col bg-canvas text-ink">
+      {/* Single Familiar Top Navigation Bar: Logo Left · Nav Center · Org Menu Right */}
+      <header className="sticky top-0 z-30 border-b border-line bg-surface shrink-0">
+        <div className="max-w-6xl mx-auto h-14 px-5 sm:px-8 flex items-center justify-between gap-4">
+          {/* Left: Brand */}
+          <button
+            type="button"
+            onClick={() => setTab('cash')}
+            className="flex items-center gap-2.5 shrink-0"
+          >
+            <BrandMark />
+            <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
+          </button>
+
+          {/* Center: Desktop Navigation */}
+          <nav
+            role="tablist"
+            aria-label="Workspace views"
+            className="hidden md:flex items-center gap-1"
+          >
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    'pressable px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors',
+                    active
+                      ? 'bg-subtle text-ink'
+                      : 'text-muted hover:text-ink hover:bg-subtle/60',
+                  )}
+                >
+                  {t.label}
+                  {t.id === 'accounts' && reviewCount > 0 && (
+                    <span className="px-1.5 rounded-full bg-warning/15 text-warning text-[11px] tabular">
+                      {reviewCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right: Company Account Menu */}
+          <div className="flex items-center gap-2 shrink-0">
+            <Popover.Root open={orgMenuOpen} onOpenChange={setOrgMenuOpen}>
+              <Popover.Trigger asChild>
+                <button
+                  type="button"
+                  className="pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[160px]"
+                >
+                  <span className="truncate">{org.name}</span>
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-muted" strokeWidth={1.5} />
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  align="end"
+                  sideOffset={8}
+                  className="z-50 w-60 rounded-xl bg-surface border border-line p-1.5 shadow-md text-xs space-y-0.5"
+                >
+                  <div className="px-2.5 py-2 border-b border-line mb-1 flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-full bg-ink text-canvas flex items-center justify-center text-[11px] font-semibold shrink-0">
+                      {getInitials(user.full_name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-medium text-ink truncate">{user.full_name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-subtle text-[10px] font-medium text-ink uppercase shrink-0">
+                          {org.has_byok_key ? 'Own key' : (org.plan_tier || 'free')}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-muted truncate">{user.email}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgMenuOpen(false);
+                      setSettingsFocus('general');
+                      setSettingsOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
+                    Settings &amp; Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgMenuOpen(false);
+                      setSettingsFocus('plan');
+                      setSettingsOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
+                      Plan &amp; Billing
+                    </span>
+                    <span className="text-[11px] text-muted capitalize">
+                      {org.has_byok_key ? 'Own key' : (org.plan_tier || 'free')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgMenuOpen(false);
+                      setAprOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                  >
+                    <Percent className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
+                    Loan rate check
+                  </button>
+                  {user.is_superadmin && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setOrgMenuOpen(false)}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    >
+                      <Shield className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
+                      Admin console
+                    </Link>
+                  )}
+                  <div className="my-1 border-t border-line" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrgMenuOpen(false);
+                      void handleLogout();
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
+                  >
+                    <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
+                    Sign out
+                  </button>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </div>
+        </div>
+
+        {/* Mobile-only clean horizontal nav (zero vertical scrollbar) */}
+        <nav
+          role="tablist"
+          aria-label="Mobile workspace views"
+          className="flex md:hidden items-center gap-1 px-4 pb-2 overflow-x-auto overflow-y-hidden no-scrollbar"
+        >
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
+                  active ? 'bg-subtle text-ink' : 'text-muted',
+                )}
+              >
+                {t.label}
+                {t.id === 'accounts' && reviewCount > 0 && (
+                  <span className="px-1.5 rounded-full bg-warning/15 text-warning text-[11px] tabular">
+                    {reviewCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 flex min-h-0">
+        <main className="flex-1 min-w-0">
+          <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 pb-28 space-y-6">
+            {user.email_verified === false && !verifyBannerDismissed && (
+              <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="text-ink-2 min-w-0">
+                  Confirm your email (<span className="font-medium text-ink break-all">{user.email}</span>) so password resets work cleanly.
+                </span>
+                <div className="inline-flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={resendingVerify}
+                    onClick={async () => {
+                      setResendingVerify(true);
+                      try {
+                        const r = await api.resendVerification();
+                        toast.success(
+                          r.already_verified
+                            ? 'Email is already verified'
+                            : 'Verification link sent to your email',
+                        );
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Could not resend link');
+                      } finally {
+                        setResendingVerify(false);
+                      }
+                    }}
+                    className="pressable px-3 py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                  >
+                    {resendingVerify ? 'Sending…' : 'Resend link'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss verification reminder"
+                    onClick={() => setVerifyBannerDismissed(true)}
+                    className="pressable p-1 rounded text-muted hover:text-ink"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {hasSampleData && (
+              <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="text-ink-2">
+                  Viewing <span className="font-medium text-ink">sample business data</span>. Clear it anytime to start with your own statements.
+                </span>
+                {confirmClearSample ? (
+                  <div className="inline-flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={loadingSample}
+                      onClick={() => void handleClearSample()}
+                      className="pressable px-3 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                    >
+                      {loadingSample ? 'Clearing…' : 'Confirm clear'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loadingSample}
+                      onClick={() => setConfirmClearSample(false)}
+                      className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-canvas text-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={loadingSample}
+                    onClick={() => setConfirmClearSample(true)}
+                    className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40 shrink-0"
+                  >
+                    Clear sample data
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Day-1 Guided Setup when 0 accounts exist */}
+            {loadingData && accounts.length === 0 && tab === 'cash' ? (
+              <div className="space-y-6">
+                <div className="h-12 rounded-xl bg-surface border border-line" />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
+                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
+                  <div className="h-[116px] rounded-xl bg-surface border border-line" />
+                </div>
+              </div>
+            ) : !loadingData && accounts.length === 0 && tab === 'cash' ? (
+              <section className="max-w-xl mx-auto py-8 space-y-6">
+                <div className="space-y-2">
+                  <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
+                    Set up {org.name} in two minutes
+                  </h1>
+                  <p className="text-sm text-ink-2 leading-relaxed">
+                    Import a read-only CSV or PDF bank statement to build your 13-week cash forecast
+                    in <span className="font-medium text-ink">{org.base_currency}</span>. Your bank
+                    password is never asked for.
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-surface border border-line divide-y divide-line">
+                  <div className="p-6 space-y-4">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-ink">1. Upload your first statement</span>
+                      <span className="text-muted">CSV or PDF</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setImportOpen(true)}
+                      className="pressable w-full py-8 px-4 rounded-lg border border-dashed border-line bg-canvas text-center hover:border-ink/30 space-y-1.5"
+                    >
+                      <Upload className="w-4 h-4 mx-auto text-muted" strokeWidth={1.5} />
+                      <div className="text-sm font-medium text-ink">
+                        Drop a bank statement here, or browse
+                      </div>
+                      <div className="text-xs text-muted">
+                        Check rows and balances before saving
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div>
+                      <div className="font-medium text-ink flex items-center gap-2">
+                        <span>2. Add upcoming payroll or bills</span>
+                        {bills.length + invoices.length > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-good/10 text-good text-[11px] font-medium">
+                            {bills.length + invoices.length} saved
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-muted mt-0.5">
+                        Include future rent, tax, or supplier payments in your 13-week forecast
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab('bills')}
+                      className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+                    >
+                      Add bills
+                    </button>
+                  </div>
+
+                  <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle/40">
+                    <div>
+                      <div className="font-medium text-ink">
+                        Want to explore first?
+                      </div>
+                      <div className="text-muted mt-0.5">
+                        Load realistic sample accounts, bills, and overdue invoices in {org.base_currency}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={loadingSample}
+                      onClick={() => void handleLoadSample()}
+                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                    >
+                      {loadingSample ? 'Loading…' : 'Load sample business'}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : tab === 'cash' ? (
+              <CashFlowView
+                orgId={org.id}
+                currency={org.base_currency}
+                accounts={accounts}
+                refreshKey={refreshKey}
+                onNavigateTab={setTab}
+                onNavigateBills={(sub) => navigateToTab('bills', sub)}
+              />
+            ) : tab === 'transactions' ? (
+              <TransactionsView
+                orgId={org.id}
+                currency={org.base_currency}
+                accounts={accounts}
+                refreshKey={refreshKey}
+              />
+            ) : tab === 'bills' ? (
+              <BillsArView
+                orgId={org.id}
+                currency={org.base_currency}
+                bills={bills}
+                invoices={invoices}
+                initialSub={billsSub}
+                onRefresh={() => void refreshAll()}
+              />
+            ) : (
+              <AccountsView
+                orgId={org.id}
+                currency={org.base_currency}
+                accounts={accounts}
+                imports={imports}
+                onOpenImport={() => setImportOpen(true)}
+                onRefresh={() => void refreshAll()}
+              />
+            )}
+          </div>
+        </main>
+
+        <AssistantPanel
+          open={assistantOpen}
+          onOpenChange={setAssistantOpen}
+          userId={user.id}
+          orgId={org.id}
+          orgName={org.name}
+          planLabel={
+            org.has_byok_key
+              ? 'Own key'
+              : org.plan_tier === 'pro'
+                ? 'Pro'
+                : (org.topup_token_balance ?? 0) > 0
+                  ? 'PAYG'
+                  : 'Free'
+          }
+          currency={org.base_currency}
+          onNavigateTab={setTab}
+          onOpenApr={() => setAprOpen(true)}
+          onOpenPlan={() => {
+            setSettingsFocus('plan');
+            setSettingsOpen(true);
+          }}
+          onDataMutated={() => void refreshAll()}
+        />
+      </div>
+
+      <StatementImportModal
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        orgId={org.id}
+        currency={org.base_currency}
+        accounts={accounts}
+        onImported={() => void refreshAll()}
+      />
+
+      <OrgSettingsModal
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        focusSection={settingsFocus}
+        user={user}
+        org={org}
+        onUserUpdated={onUserUpdated}
+        onUpdated={(nextOrg) => {
+          onOrgUpdated(nextOrg);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+
+      <LoanAprModal
+        open={aprOpen}
+        onOpenChange={setAprOpen}
+        currency={org.base_currency}
+        maxApr={Number(org.max_apr) || 36}
+      />
+    </div>
+  );
+}

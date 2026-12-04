@@ -1,0 +1,725 @@
+'use client';
+
+import * as Dialog from '@radix-ui/react-dialog';
+import { useEffect, useState } from 'react';
+import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { api, type CustomerInvoice, type ScheduledBill } from '@/lib/api';
+import { DateField } from '@/components/ui/date-field';
+import { Money } from '@/components/ui/money';
+import { SelectField } from '@/components/ui/select-field';
+import { formatMoney, formatShortDate, toLocalIsoDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+const FREQ_OPTIONS = [
+  { value: 'one_off', label: 'One-time' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'annual', label: 'Yearly' },
+];
+
+const FREQ_LABEL: Record<string, string> = Object.fromEntries(
+  FREQ_OPTIONS.map((o) => [o.value, o.label]),
+);
+
+const BILL_CAT_OPTIONS = [
+  'Payroll',
+  'Rent',
+  'Tax',
+  'Supplies',
+  'Software',
+  'Utilities',
+  'Marketing',
+  'Travel',
+  'General',
+  'Uncategorized',
+].map((c) => ({
+  value: c,
+  label: c,
+}));
+
+interface BillsArViewProps {
+  orgId: string;
+  currency: string;
+  bills: ScheduledBill[];
+  invoices: CustomerInvoice[];
+  initialSub?: 'ap' | 'ar';
+  onRefresh: () => void;
+}
+
+export function BillsArView({
+  orgId,
+  currency,
+  bills,
+  invoices,
+  initialSub = 'ap',
+  onRefresh,
+}: BillsArViewProps) {
+  const [sub, setSub] = useState<'ap' | 'ar'>(initialSub);
+  const [billDrawerOpen, setBillDrawerOpen] = useState(false);
+  const [invDrawerOpen, setInvDrawerOpen] = useState(false);
+  const [savingBill, setSavingBill] = useState(false);
+  const [savingInv, setSavingInv] = useState(false);
+  const [confirmDeleteBillId, setConfirmDeleteBillId] = useState<string | null>(null);
+  const [confirmDeleteInvId, setConfirmDeleteInvId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    setSub(initialSub);
+  }, [initialSub]);
+
+  async function withRowLock(id: string, fn: () => Promise<void>) {
+    if (busyIds.has(id)) return;
+    setBusyIds((prev) => new Set(prev).add(id));
+    try {
+      await fn();
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
+
+  // Add / Edit Bill Form State
+  const [editingBillId, setEditingBillId] = useState<string | null>(null);
+  const [bLabel, setBLabel] = useState('');
+  const [bAmount, setBAmount] = useState('');
+  const [bCategory, setBCategory] = useState('Payroll');
+  const [bFreq, setBFreq] = useState<ScheduledBill['frequency']>('monthly');
+  const [bDate, setBDate] = useState(() => toLocalIsoDate(new Date(Date.now() + 7 * 86400_000)));
+
+  // Add Invoice Form State
+  const [iNum, setINum] = useState('');
+  const [iCust, setICust] = useState('');
+  const [iAmt, setIAmt] = useState('');
+  const [iIssued, setIIssued] = useState(() => toLocalIsoDate());
+  const [iDue, setIDue] = useState(() => toLocalIsoDate(new Date(Date.now() + 30 * 86400_000)));
+
+  const suggested = bills.filter((b) => b.status === 'suggested');
+  const activeBills = bills.filter((b) => b.status !== 'suggested');
+
+  function openNewBillModal() {
+    setEditingBillId(null);
+    setBLabel('');
+    setBAmount('');
+    setBCategory('Payroll');
+    setBFreq('monthly');
+    setBDate(toLocalIsoDate(new Date(Date.now() + 7 * 86400_000)));
+    setBillDrawerOpen(true);
+  }
+
+  function openEditBillModal(b: ScheduledBill) {
+    setEditingBillId(b.id);
+    setBLabel(b.label);
+    setBAmount(b.amount);
+    setBCategory(b.category);
+    setBFreq(b.frequency);
+    setBDate(b.next_due_date);
+    setBillDrawerOpen(true);
+  }
+
+  async function handleSaveBill(e: React.FormEvent) {
+    e.preventDefault();
+    if (savingBill) return;
+    setSavingBill(true);
+    try {
+      if (editingBillId) {
+        await api.updateBill(orgId, editingBillId, {
+          label: bLabel.trim(),
+          category: bCategory,
+          amount: bAmount,
+          frequency: bFreq,
+          next_due_date: bDate,
+        });
+        toast.success(`Updated ${bLabel.trim()}`);
+      } else {
+        await api.createBill(orgId, {
+          direction: 'outflow',
+          label: bLabel.trim(),
+          category: bCategory,
+          amount: bAmount,
+          frequency: bFreq,
+          next_due_date: bDate,
+        });
+        toast.success(`Scheduled ${bLabel.trim()}`);
+      }
+      setEditingBillId(null);
+      setBLabel('');
+      setBAmount('');
+      setBillDrawerOpen(false);
+      onRefresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save bill');
+    } finally {
+      setSavingBill(false);
+    }
+  }
+
+  async function handleConfirmSuggested(b: ScheduledBill) {
+    await withRowLock(b.id, async () => {
+      try {
+        await api.updateBill(orgId, b.id, { status: 'active' });
+        toast.success(`Added ${b.label} to forecast`);
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not update bill');
+      }
+    });
+  }
+
+  function openNewInvoiceModal() {
+    setINum('');
+    setICust('');
+    setIAmt('');
+    setIIssued(toLocalIsoDate());
+    setIDue(toLocalIsoDate(new Date(Date.now() + 30 * 86400_000)));
+    setInvDrawerOpen(true);
+  }
+
+  async function handleDeleteBill(b: ScheduledBill) {
+    await withRowLock(b.id, async () => {
+      try {
+        await api.deleteBill(orgId, b.id);
+        toast.success(`Removed ${b.label}`);
+        setConfirmDeleteBillId(null);
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not remove bill');
+      }
+    });
+  }
+
+  async function handleAddInvoice(e: React.FormEvent) {
+    e.preventDefault();
+    if (savingInv) return;
+    if (iDue && iIssued && iDue < iIssued) {
+      toast.error('Due date cannot be before issued date');
+      return;
+    }
+    setSavingInv(true);
+    try {
+      await api.createInvoice(orgId, {
+        invoice_number: iNum.trim(),
+        customer_name: iCust.trim(),
+        amount: iAmt,
+        issued_on: iIssued,
+        due_on: iDue,
+      });
+      toast.success(`Added invoice ${iNum.trim()}`);
+      setINum('');
+      setICust('');
+      setIAmt('');
+      setInvDrawerOpen(false);
+      onRefresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save invoice');
+    } finally {
+      setSavingInv(false);
+    }
+  }
+
+  async function handleSetExpectedDate(inv: CustomerInvoice, val: string) {
+    await withRowLock(inv.id, async () => {
+      try {
+        await api.updateInvoice(orgId, inv.id, { expected_payment_date: val || null });
+        toast.success(val ? `Updated expected date for ${inv.customer_name}` : 'Cleared expected date');
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not update invoice');
+      }
+    });
+  }
+
+  async function handleMarkPaid(inv: CustomerInvoice) {
+    const prevStatus = inv.status;
+    const prevPaidAmount = inv.paid_amount;
+    await withRowLock(inv.id, async () => {
+      try {
+        await api.updateInvoice(orgId, inv.id, { status: 'paid' });
+        toast.success(`Marked ${inv.invoice_number} paid`, {
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              void (async () => {
+                try {
+                  await api.updateInvoice(orgId, inv.id, {
+                    status: prevStatus,
+                    paid_amount: prevPaidAmount,
+                  });
+                  onRefresh();
+                } catch (undoErr) {
+                  toast.error(undoErr instanceof Error ? undoErr.message : 'Could not undo payment');
+                }
+              })();
+            },
+          },
+        });
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not mark paid');
+      }
+    });
+  }
+
+  async function handleCopyReminder(inv: CustomerInvoice) {
+    const remainingAmt = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+    const displayAmt = inv.status === 'partial' ? String(remainingAmt) : inv.amount;
+    const note = `Hi ${inv.customer_name}, checking in on invoice ${inv.invoice_number} (${formatMoney(displayAmt, currency)}, due ${formatShortDate(inv.due_on, true)}). Could you share an expected payment date? Thank you.`;
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(note);
+      toast.success(`Copied reminder for ${inv.customer_name}`);
+    } catch {
+      toast.error('Could not copy reminder to clipboard');
+    }
+  }
+
+  async function handleDeleteInvoice(inv: CustomerInvoice) {
+    await withRowLock(inv.id, async () => {
+      try {
+        await api.deleteInvoice(orgId, inv.id);
+        toast.success(`Removed invoice ${inv.invoice_number}`);
+        setConfirmDeleteInvId(null);
+        onRefresh();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not remove invoice');
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setSub('ap')}
+            className={cn(
+              'px-3 py-1.5 rounded-md font-medium',
+              sub === 'ap' ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
+            )}
+          >
+            Upcoming bills
+          </button>
+          <button
+            type="button"
+            onClick={() => setSub('ar')}
+            className={cn(
+              'px-3 py-1.5 rounded-md font-medium',
+              sub === 'ar' ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
+            )}
+          >
+            Customer invoices
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => (sub === 'ap' ? openNewBillModal() : openNewInvoiceModal())}
+          className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+        >
+          <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+          {sub === 'ap' ? 'Add bill' : 'Add invoice'}
+        </button>
+      </div>
+
+      {sub === 'ap' ? (
+        <div className="space-y-4">
+          {suggested.length > 0 && (
+            <div className="rounded-xl bg-surface border border-line divide-y divide-line text-xs">
+              <div className="px-5 py-3 font-medium text-ink">
+                Recurring payments detected from your statements
+              </div>
+              {suggested.map((s) => (
+                <div key={s.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 break-words">
+                    <span className="font-medium text-ink">{s.label}</span> ·{' '}
+                    <Money amount={s.amount} currency={currency} /> · {FREQ_LABEL[s.frequency] ?? s.frequency}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyIds.has(s.id)}
+                      onClick={() => void handleConfirmSuggested(s)}
+                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                    >
+                      {busyIds.has(s.id) ? 'Adding…' : 'Add to forecast'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyIds.has(s.id)}
+                      onClick={() => void handleDeleteBill(s)}
+                      className="pressable px-2.5 py-1.5 rounded-lg border border-line text-muted hover:text-ink disabled:opacity-40"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-xl bg-surface border border-line divide-y divide-line">
+            <div className="px-5 py-3.5 text-sm font-medium text-ink">Scheduled bills</div>
+            {activeBills.length === 0 ? (
+              <div className="px-5 py-8 text-center text-xs text-muted">
+                No scheduled bills yet. Add upcoming payroll, rent, or tax to project your cash flow.
+              </div>
+            ) : (
+              activeBills.map((b) => (
+                <div key={b.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-ink truncate">{b.label}</div>
+                    <div className="text-xs text-muted mt-0.5">
+                      Next due {formatShortDate(b.next_due_date, true)} · {FREQ_LABEL[b.frequency] ?? b.frequency} · {b.category}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Money
+                      amount={b.direction === 'inflow' ? b.amount : `-${b.amount}`}
+                      currency={currency}
+                      signed={b.direction === 'inflow'}
+                      className={cn('font-medium mr-1', b.direction === 'inflow' && 'text-good')}
+                    />
+                    {confirmDeleteBillId === b.id ? (
+                      <div className="inline-flex items-center gap-1.5 text-xs">
+                        <button
+                          type="button"
+                          disabled={busyIds.has(b.id)}
+                          onClick={() => void handleDeleteBill(b)}
+                          className="pressable px-2.5 py-1.5 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                        >
+                          {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyIds.has(b.id)}
+                          onClick={() => setConfirmDeleteBillId(null)}
+                          className="pressable px-2 py-1.5 rounded-md border border-line text-muted hover:text-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditBillModal(b)}
+                          aria-label={`Edit ${b.label}`}
+                          className="pressable p-2 text-muted hover:text-ink"
+                        >
+                          <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyIds.has(b.id)}
+                          onClick={() => setConfirmDeleteBillId(b.id)}
+                          aria-label={`Delete ${b.label}`}
+                          className="pressable p-2 text-muted hover:text-critical disabled:opacity-40"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl bg-surface border border-line divide-y divide-line">
+          <div className="px-5 py-3.5 text-sm font-medium text-ink">Customer invoices</div>
+          {invoices.length === 0 ? (
+            <div className="px-5 py-8 text-center text-xs text-muted">
+              No customer invoices yet. Add one to include expected payments in your forecast.
+            </div>
+          ) : (
+            invoices.map((inv) => {
+              const isPaid = inv.status === 'paid';
+              const todayIso = toLocalIsoDate();
+              const isOverdue = !isPaid && inv.due_on < todayIso;
+              const remainingAmt = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+              const displayAmt = inv.status === 'partial' ? String(remainingAmt) : inv.amount;
+              return (
+                <div key={inv.id} className="p-5 flex flex-wrap items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium text-ink truncate" title={`${inv.customer_name} · ${inv.invoice_number}`}>
+                        {inv.customer_name}
+                      </span>
+                      <span className="text-xs text-muted shrink-0 tabular">
+                        {inv.invoice_number}
+                      </span>
+                      {isOverdue && (
+                        <span className="px-1.5 py-0.5 rounded bg-critical/10 text-critical text-[11px] font-medium shrink-0">
+                          Past due
+                        </span>
+                      )}
+                    </div>
+                    <div className={cn('text-xs mt-0.5', isPaid ? 'text-good' : isOverdue ? 'text-critical' : 'text-muted')}>
+                      {isPaid
+                        ? 'Paid'
+                        : inv.status === 'partial'
+                          ? `Remaining · Due ${formatShortDate(inv.due_on, true)}`
+                          : `Due ${formatShortDate(inv.due_on, true)}`}{' '}
+                      · <Money amount={displayAmt} currency={currency} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto text-xs">
+                    {!isPaid && (
+                      <>
+                        <div className="inline-flex items-center gap-1.5 text-muted">
+                          <span>Expected</span>
+                          <DateField
+                            value={inv.expected_payment_date ?? ''}
+                            onChange={(val) => void handleSetExpectedDate(inv, val)}
+                            placeholder="Set date"
+                            allowClear
+                            align="end"
+                            ariaLabel={`Expected payment date for ${inv.customer_name}`}
+                            className="py-1 px-2.5"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyIds.has(inv.id)}
+                          onClick={() => void handleMarkPaid(inv)}
+                          className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                        >
+                          {busyIds.has(inv.id) ? 'Saving…' : 'Mark paid'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyReminder(inv)}
+                          className="pressable inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-line text-ink hover:bg-subtle"
+                        >
+                          <Copy className="w-3 h-3" strokeWidth={1.75} />
+                          Copy note
+                        </button>
+                      </>
+                    )}
+                    {confirmDeleteInvId === inv.id ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyIds.has(inv.id)}
+                          onClick={() => void handleDeleteInvoice(inv)}
+                          className="pressable px-2.5 py-1.5 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                        >
+                          {busyIds.has(inv.id) ? 'Removing…' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyIds.has(inv.id)}
+                          onClick={() => setConfirmDeleteInvId(null)}
+                          className="pressable px-2 py-1.5 rounded-md border border-line text-muted hover:text-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyIds.has(inv.id)}
+                        onClick={() => setConfirmDeleteInvId(inv.id)}
+                        aria-label={`Delete invoice ${inv.invoice_number}`}
+                        className="pressable p-2 text-muted hover:text-critical disabled:opacity-40"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Add / Edit Bill Centered Modal */}
+      <Dialog.Root open={billDrawerOpen} onOpenChange={setBillDrawerOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+            <div className="flex items-center justify-between">
+              <Dialog.Title className="text-sm font-semibold text-ink">
+                {editingBillId ? 'Edit scheduled bill' : 'Schedule upcoming bill'}
+              </Dialog.Title>
+              <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </Dialog.Close>
+            </div>
+            <form id="bill-form" onSubmit={handleSaveBill} className="space-y-4 text-xs">
+              <label className="block space-y-1.5">
+                <span className="text-muted">Label</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  placeholder="e.g. Monthly payroll"
+                  value={bLabel}
+                  onChange={(e) => setBLabel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-muted">Amount ({currency})</span>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={bAmount}
+                  onChange={(e) => setBAmount(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                />
+              </label>
+              <div className="space-y-1.5">
+                <span className="text-muted block">Next due date</span>
+                <DateField
+                  value={bDate}
+                  onChange={setBDate}
+                  ariaLabel="Next due date"
+                  className="w-full"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Repeats</span>
+                  <SelectField
+                    value={bFreq}
+                    onChange={(v) => setBFreq(v as ScheduledBill['frequency'])}
+                    options={FREQ_OPTIONS}
+                    ariaLabel="Frequency"
+                    className="w-full"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Category</span>
+                  <SelectField
+                    value={bCategory}
+                    onChange={setBCategory}
+                    options={
+                      BILL_CAT_OPTIONS.some((o) => o.value === bCategory)
+                        ? BILL_CAT_OPTIONS
+                        : [...BILL_CAT_OPTIONS, { value: bCategory, label: bCategory }]
+                    }
+                    ariaLabel="Category"
+                    className="w-full"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
+                  Cancel
+                </Dialog.Close>
+                <button
+                  type="submit"
+                  disabled={savingBill}
+                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                >
+                  {savingBill ? 'Saving…' : 'Save bill'}
+                </button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* Add Invoice Centered Modal */}
+      <Dialog.Root open={invDrawerOpen} onOpenChange={setInvDrawerOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+            <div className="flex items-center justify-between">
+              <Dialog.Title className="text-sm font-semibold text-ink">
+                Add customer invoice
+              </Dialog.Title>
+              <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+                <X className="w-4 h-4" strokeWidth={1.5} />
+              </Dialog.Close>
+            </div>
+            <form id="inv-form" onSubmit={handleAddInvoice} className="space-y-4 text-xs">
+              <label className="block space-y-1.5">
+                <span className="text-muted">Invoice number</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={64}
+                  placeholder="INV-1042"
+                  value={iNum}
+                  onChange={(e) => setINum(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-muted">Customer name</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  placeholder="Northstar Retail"
+                  value={iCust}
+                  onChange={(e) => setICust(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-muted">Amount ({currency})</span>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={iAmt}
+                  onChange={(e) => setIAmt(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Issued on</span>
+                  <DateField
+                    value={iIssued}
+                    onChange={setIIssued}
+                    ariaLabel="Issued on"
+                    className="w-full"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-muted block">Due on</span>
+                  <DateField
+                    value={iDue}
+                    onChange={setIDue}
+                    align="end"
+                    ariaLabel="Due on"
+                    className="w-full"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
+                  Cancel
+                </Dialog.Close>
+                <button
+                  type="submit"
+                  disabled={savingInv}
+                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                >
+                  {savingInv ? 'Saving…' : 'Save invoice'}
+                </button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </div>
+  );
+}

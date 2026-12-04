@@ -1,0 +1,196 @@
+'use client';
+
+import * as Dialog from '@radix-ui/react-dialog';
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import { calculateFactorApr, formatMoney } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+interface CalculatorProps {
+  currency?: string;
+  maxApr?: number;
+  isPublic?: boolean;
+}
+
+export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = false }: CalculatorProps) {
+  const [mode, setMode] = useState<'repay' | 'factor'>('repay');
+  const [amount, setAmount] = useState('');
+  const [totalRepay, setTotalRepay] = useState('');
+  const [factor, setFactor] = useState('');
+  const [days, setDays] = useState('');
+
+  const amtNum = Math.max(0, Number(amount) || 0);
+  const daysNum = Math.max(0, Number(days) || 0);
+  const repayNum = Number(totalRepay) || 0;
+  const factorNum = Number(factor) || 0;
+  const repayTooLow = mode === 'repay' && amtNum > 0 && repayNum > 0 && repayNum <= amtNum;
+  const factorTooLow = mode === 'factor' && factorNum > 0 && factorNum < 1;
+  const secondFilled = mode === 'repay' ? repayNum > 0 : factorNum > 0;
+  const hasInput = amtNum > 0 && daysNum > 0 && secondFilled && !repayTooLow && !factorTooLow;
+
+  const effectiveFactor =
+    mode === 'repay'
+      ? amtNum > 0
+        ? Math.max(1, repayNum / amtNum)
+        : 1
+      : factorNum || 1;
+
+  const { totalCost, apr } = calculateFactorApr(amtNum, effectiveFactor, Math.max(1, daysNum));
+  const isHigh = apr > maxApr;
+
+  return (
+    <div className="space-y-4">
+      <div className="inline-flex rounded-lg border border-line bg-canvas p-0.5 text-xs">
+        <button
+          type="button"
+          onClick={() => setMode('repay')}
+          className={cn(
+            'px-3 py-1 rounded-md font-medium',
+            mode === 'repay' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+          )}
+        >
+          Total to repay
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('factor')}
+          className={cn(
+            'px-3 py-1 rounded-md font-medium',
+            mode === 'factor' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+          )}
+        >
+          Factor rate
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <label className="col-span-2 sm:col-span-1 space-y-1.5">
+          <span className="text-muted">You receive ({currency})</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            placeholder="0.00"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+          />
+        </label>
+
+        {mode === 'repay' ? (
+          <label className="space-y-1.5">
+            <span className="text-muted">You pay back ({currency})</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={totalRepay}
+              onChange={(e) => setTotalRepay(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+            />
+          </label>
+        ) : (
+          <label className="space-y-1.5">
+            <span className="text-muted">Factor rate</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              placeholder="0.00"
+              value={factor}
+              onChange={(e) => setFactor(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+            />
+          </label>
+        )}
+
+        <label className="space-y-1.5">
+          <span className="text-muted">Repayment days</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            placeholder="0"
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+            className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+          />
+        </label>
+      </div>
+
+      <div className="p-4 rounded-xl bg-canvas border border-line space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs text-muted">Real annual rate (APR)</span>
+          <span
+            className={cn(
+              'text-xl font-medium tabular',
+              !hasInput ? 'text-muted' : isHigh ? 'text-critical' : 'text-good',
+            )}
+          >
+            {hasInput
+              ? `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(apr)}%`
+              : '—'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted">Total extra cost</span>
+          <span className="tabular font-medium text-ink">
+            {hasInput ? formatMoney(totalCost, currency) : '—'}
+          </span>
+        </div>
+        {repayTooLow ? (
+          <p className="text-xs text-warning pt-1">
+            Total repayment must be greater than the amount received.
+          </p>
+        ) : factorTooLow ? (
+          <p className="text-xs text-warning pt-1">
+            Factor rate must be at least 1.0 (e.g. 1.15).
+          </p>
+        ) : (
+          hasInput && (
+            <p className={cn('text-xs pt-1', isHigh ? 'text-critical' : 'text-good')}>
+              {isHigh
+                ? isPublic
+                  ? `Above the ${maxApr}% APR benchmark. Expensive for short-term financing.`
+                  : `Above your ${maxApr}% APR limit. Expensive for short-term financing.`
+                : isPublic
+                  ? `Within the ${maxApr}% APR benchmark.`
+                  : `Within your ${maxApr}% APR limit.`}
+            </p>
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface LoanAprModalProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  currency: string;
+  maxApr?: number;
+}
+
+export function LoanAprModal({ open, onOpenChange, currency, maxApr }: LoanAprModalProps) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Dialog.Title className="text-sm font-semibold text-ink">
+                Loan &amp; advance rate check
+              </Dialog.Title>
+              <Dialog.Description className="text-xs text-muted mt-0.5">
+                Convert a factor-rate offer into an annual rate (APR)
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <X className="w-4 h-4" strokeWidth={1.5} />
+            </Dialog.Close>
+          </div>
+          <LoanAprCalculator currency={currency} maxApr={maxApr} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
