@@ -282,14 +282,20 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   className="pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[160px]"
                 >
                   <span className="truncate">{org.name}</span>
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-muted" strokeWidth={1.5} />
+                  <ChevronDown
+                    className={cn(
+                      'w-3.5 h-3.5 shrink-0 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)]',
+                      orgMenuOpen && 'rotate-180',
+                    )}
+                    strokeWidth={1.5}
+                  />
                 </button>
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content
                   align="end"
                   sideOffset={8}
-                  className="z-50 w-60 rounded-xl bg-surface border border-line p-1.5 shadow-md text-xs space-y-0.5"
+                  className="cp-popover origin-[var(--radix-popover-content-transform-origin)] z-50 w-60 rounded-xl bg-surface border border-line p-1.5 shadow-md text-xs space-y-0.5"
                 >
                   <div className="px-2.5 py-2 border-b border-line mb-1 flex items-center gap-2.5">
                     <span className="w-7 h-7 rounded-full bg-ink text-canvas flex items-center justify-center text-[11px] font-semibold shrink-0">
@@ -389,8 +395,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
-                  active ? 'bg-subtle text-ink' : 'text-muted',
+                  'pressable transition-colors duration-150 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
+                  active ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
                 )}
               >
                 {t.label}

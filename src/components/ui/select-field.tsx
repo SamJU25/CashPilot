@@ -47,7 +47,7 @@ export function SelectField({
           <span className="truncate">{selected ? (selected.shortLabel ?? selected.label) : placeholder}</span>
           <ChevronDown
             className={cn(
-              'w-3.5 h-3.5 text-muted shrink-0 transition-transform duration-150',
+              'w-3.5 h-3.5 text-muted shrink-0 transition-transform duration-150 [transition-timing-function:var(--ease-out)]',
               open && 'rotate-180',
             )}
             strokeWidth={1.5}
@@ -59,7 +59,7 @@ export function SelectField({
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          className="z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-16px))] max-h-60 overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
+          className="cp-popover z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-16px))] max-h-60 overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
         >
           {options.map((opt) => {
             const active = opt.value === value;

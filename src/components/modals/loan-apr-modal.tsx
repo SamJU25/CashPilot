@@ -45,7 +45,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           type="button"
           onClick={() => setMode('repay')}
           className={cn(
-            'px-3 py-1 rounded-md font-medium',
+            'pressable transition-colors duration-150 px-3 py-1 rounded-md font-medium',
             mode === 'repay' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -55,7 +55,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           type="button"
           onClick={() => setMode('factor')}
           className={cn(
-            'px-3 py-1 rounded-md font-medium',
+            'pressable transition-colors duration-150 px-3 py-1 rounded-md font-medium',
             mode === 'factor' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -173,8 +173,8 @@ export function LoanAprModal({ open, onOpenChange, currency, maxApr }: LoanAprMo
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5">
+        <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
+        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">

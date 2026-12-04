@@ -331,16 +331,20 @@ export function AssistantPanel({
     }
   }
 
+  const [instantOpen, setInstantOpen] = useState(false);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setInstantOpen(!open);
         onOpenChange(!open);
       } else if (e.key === 'Escape' && open && !e.defaultPrevented) {
         const hasOpenOverlay = Boolean(
           document.querySelector('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'),
         );
         if (!hasOpenOverlay) {
+          setInstantOpen(false);
           onOpenChange(false);
         }
       }
@@ -559,10 +563,11 @@ export function AssistantPanel({
       {open ? (
         <section
           aria-label="CashPilot assistant"
+          data-instant={instantOpen ? 'true' : 'false'}
           style={{
             boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
           }}
-          className="w-[calc(100vw-32px)] sm:w-[360px] h-[460px] max-h-[calc(100dvh-96px)] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom-right"
+          className="cp-assistant-panel w-[calc(100vw-32px)] sm:w-[360px] h-[460px] max-h-[calc(100dvh-96px)] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom-right"
         >
           {/* Compact Messenger-style Header */}
           <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
@@ -797,7 +802,7 @@ export function AssistantPanel({
                 ))
               )}
               {busy && (
-                <div className="inline-block px-3 py-2 rounded-2xl bg-subtle text-muted">
+                <div className="inline-block px-3 py-2 rounded-2xl bg-subtle text-muted animate-pulse">
                   Thinking…
                 </div>
               )}
@@ -846,7 +851,10 @@ export function AssistantPanel({
       ) : (
         <button
           type="button"
-          onClick={() => onOpenChange(true)}
+          onClick={() => {
+            setInstantOpen(false);
+            onOpenChange(true);
+          }}
           style={{
             boxShadow: '0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08)',
           }}

@@ -312,7 +312,7 @@ export function BillsArView({
             type="button"
             onClick={() => setSub('ap')}
             className={cn(
-              'px-3 py-1.5 rounded-md font-medium',
+              'pressable transition-colors duration-150 px-3 py-1.5 rounded-md font-medium',
               sub === 'ap' ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
             )}
           >
@@ -322,7 +322,7 @@ export function BillsArView({
             type="button"
             onClick={() => setSub('ar')}
             className={cn(
-              'px-3 py-1.5 rounded-md font-medium',
+              'pressable transition-colors duration-150 px-3 py-1.5 rounded-md font-medium',
               sub === 'ar' ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
             )}
           >
@@ -557,8 +557,8 @@ export function BillsArView({
       {/* Add / Edit Bill Centered Modal */}
       <Dialog.Root open={billDrawerOpen} onOpenChange={setBillDrawerOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+          <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
+          <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
             <div className="flex items-center justify-between">
               <Dialog.Title className="text-sm font-semibold text-ink">
                 {editingBillId ? 'Edit scheduled bill' : 'Schedule upcoming bill'}
@@ -648,8 +648,8 @@ export function BillsArView({
       {/* Add Invoice Centered Modal */}
       <Dialog.Root open={invDrawerOpen} onOpenChange={setInvDrawerOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+          <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
+          <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
             <div className="flex items-center justify-between">
               <Dialog.Title className="text-sm font-semibold text-ink">
                 Add customer invoice

@@ -126,7 +126,7 @@ export function DateField({
           align={align}
           sideOffset={6}
           collisionPadding={8}
-          className="z-[60] w-[264px] max-w-[calc(100vw-16px)] rounded-xl bg-surface border border-line p-3 shadow-lg text-xs origin-[var(--radix-popover-content-transform-origin)]"
+          className="cp-popover z-[60] w-[264px] max-w-[calc(100vw-16px)] rounded-xl bg-surface border border-line p-3 shadow-lg text-xs origin-[var(--radix-popover-content-transform-origin)]"
         >
           {/* Month Header */}
           <div className="flex items-center justify-between mb-2.5 px-1">

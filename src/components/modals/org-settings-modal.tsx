@@ -232,8 +232,8 @@ export function OrgSettingsModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/40 z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col">
+        <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/40 z-50" />
+        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col">
           {/* Header */}
           <div className="px-6 pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
             <div>

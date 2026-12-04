@@ -94,12 +94,19 @@
   letter-spacing: -0.025em;
 }
 
-.pressable {
-  transition: transform 120ms var(--ease-out), scale 120ms var(--ease-out), border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
-}
+@layer components {
+  .pressable {
+    transition:
+      transform 150ms var(--ease-out),
+      color 140ms ease,
+      border-color 140ms ease,
+      background-color 140ms ease,
+      opacity 140ms ease;
+  }
 
-.pressable:active {
-  scale: 0.97;
+  .pressable:active {
+    transform: scale(0.97);
+  }
 }
 
 .scroll-contain {
@@ -132,7 +139,138 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 420ms var(--ease-out) both;
+  animation: fade-up 260ms var(--ease-out) both;
+}
+
+@keyframes cp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cp-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes cp-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes cp-dialog-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes cp-drawer-in {
+  from {
+    opacity: 0.92;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cp-drawer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.92;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cp-popover-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes cp-popover-out {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes cp-assistant-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cp-overlay[data-state='open'] {
+  animation: cp-fade-in 180ms var(--ease-out) both;
+}
+
+.cp-overlay[data-state='closed'] {
+  animation: cp-fade-out 140ms var(--ease-out) both;
+}
+
+.cp-dialog {
+  transform-origin: center;
+}
+
+.cp-dialog[data-state='open'] {
+  animation: cp-dialog-in 200ms var(--ease-out) both;
+}
+
+.cp-dialog[data-state='closed'] {
+  animation: cp-dialog-out 150ms var(--ease-out) both;
+}
+
+.cp-drawer-right[data-state='open'] {
+  animation: cp-drawer-in 260ms var(--ease-drawer) both;
+}
+
+.cp-drawer-right[data-state='closed'] {
+  animation: cp-drawer-out 200ms var(--ease-drawer) both;
+}
+
+.cp-popover[data-state='open'] {
+  animation: cp-popover-in 150ms var(--ease-out) both;
+}
+
+.cp-popover[data-state='closed'] {
+  animation: cp-popover-out 120ms var(--ease-out) both;
+}
+
+.cp-assistant-panel {
+  animation: cp-assistant-in 200ms var(--ease-drawer) both;
+}
+
+.cp-assistant-panel[data-instant='true'] {
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -140,12 +278,25 @@
   .pressable:active {
     transform: none !important;
     scale: none !important;
-    transition: opacity 150ms ease !important;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, opacity 140ms ease !important;
   }
 
   .animate-fade-up {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+    animation: cp-fade-in 180ms ease both !important;
+  }
+
+  .cp-overlay[data-state='open'],
+  .cp-dialog[data-state='open'],
+  .cp-drawer-right[data-state='open'],
+  .cp-popover[data-state='open'],
+  .cp-assistant-panel {
+    animation: cp-fade-in 150ms ease both !important;
+  }
+
+  .cp-overlay[data-state='closed'],
+  .cp-dialog[data-state='closed'],
+  .cp-drawer-right[data-state='closed'],
+  .cp-popover[data-state='closed'] {
+    animation: cp-fade-out 120ms ease both !important;
   }
 }

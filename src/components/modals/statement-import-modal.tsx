@@ -151,8 +151,8 @@ export function StatementImportModal({
   return (
     <Dialog.Root open={open} onOpenChange={handleDialogChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/35 z-50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+        <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
+        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">

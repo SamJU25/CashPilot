@@ -404,8 +404,8 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
       {/* Row Detail Modal for Full Raw Bank Memo */}
       <Dialog.Root open={!!selectedTx} onOpenChange={(o) => !o && setSelectedTx(null)}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 bg-black/30 z-50" />
-          <Dialog.Content className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-surface border-l border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between shadow-xl">
+          <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/30 z-50" />
+          <Dialog.Content className="cp-drawer-right fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-surface border-l border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between shadow-xl">
             {selectedTx && (
               <div className="space-y-5 overflow-y-auto scroll-contain">
                 <div className="flex items-center justify-between">
