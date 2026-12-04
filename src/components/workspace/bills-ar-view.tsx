@@ -40,9 +40,21 @@ const BILL_CAT_OPTIONS = [
   label: c,
 }));
 
+function getOrgTodayIso(timezone?: string): string {
+  if (timezone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+    } catch {
+      // Fallback to browser local date
+    }
+  }
+  return toLocalIsoDate();
+}
+
 interface BillsArViewProps {
   orgId: string;
   currency: string;
+  timezone?: string;
   bills: ScheduledBill[];
   invoices: CustomerInvoice[];
   initialSub?: 'ap' | 'ar';
@@ -52,6 +64,7 @@ interface BillsArViewProps {
 export function BillsArView({
   orgId,
   currency,
+  timezone,
   bills,
   invoices,
   initialSub = 'ap',
@@ -441,7 +454,7 @@ export function BillsArView({
           ) : (
             invoices.map((inv) => {
               const isPaid = inv.status === 'paid';
-              const todayIso = toLocalIsoDate();
+              const todayIso = getOrgTodayIso(timezone);
               const isOverdue = !isPaid && inv.due_on < todayIso;
               const remainingAmt = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
               const displayAmt = inv.status === 'partial' ? String(remainingAmt) : inv.amount;

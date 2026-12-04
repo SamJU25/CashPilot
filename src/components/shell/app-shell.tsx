@@ -112,40 +112,54 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       toast.info('Checkout canceled');
       return;
     }
+    if (billingResult !== 'success' && billingResult !== 'topup_success') {
+      return;
+    }
 
     let cancelled = false;
-    const message =
-      billingResult === 'topup_success'
-        ? 'Extra AI tokens added to your workspace'
-        : 'Pro subscription activated';
-    toast.success(message);
+    const isTopup = billingResult === 'topup_success';
+    const initialTopup = org.topup_token_balance ?? 0;
+    const confirmedMsg = isTopup
+      ? 'Extra AI tokens added to your workspace'
+      : 'Pro subscription activated';
+    const toastId = 'billing-confirm';
+    toast.loading('Confirming payment…', { id: toastId });
 
-    void api
-      .me()
-      .then((fresh) => {
-        if (!cancelled) onOrgUpdated(fresh.org);
-      })
-      .catch(() => {
-        // Ignore transient sync error
-      });
+    let attempts = 0;
+    const maxAttempts = 8;
+    let timer: number | undefined;
 
-    const timer = window.setTimeout(() => {
+    const poll = async () => {
       if (cancelled) return;
-      void api
-        .me()
-        .then((fresh) => {
-          if (!cancelled) onOrgUpdated(fresh.org);
-        })
-        .catch(() => {
-          // Ignore transient sync error
-        });
-    }, 1800);
+      attempts += 1;
+      try {
+        const fresh = await api.me();
+        if (cancelled) return;
+        onOrgUpdated(fresh.org);
+        const confirmed = isTopup
+          ? (fresh.org.topup_token_balance ?? 0) > initialTopup
+          : fresh.org.plan_tier === 'pro';
+        if (confirmed) {
+          toast.success(confirmedMsg, { id: toastId });
+          return;
+        }
+      } catch {
+        // Ignore transient sync error while polling
+      }
+      if (attempts < maxAttempts && !cancelled) {
+        timer = window.setTimeout(() => void poll(), 2000);
+      } else if (!cancelled) {
+        toast.info('Payment received — your workspace will update shortly.', { id: toastId });
+      }
+    };
+
+    void poll();
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [onOrgUpdated]);
+  }, [onOrgUpdated, org.topup_token_balance]);
 
   async function handleLogout() {
     try {
@@ -574,6 +588,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
               <BillsArView
                 orgId={org.id}
                 currency={org.base_currency}
+                timezone={org.timezone}
                 bills={bills}
                 invoices={invoices}
                 initialSub={billsSub}
