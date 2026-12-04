@@ -172,7 +172,7 @@ export function AccountsView({
                     type="button"
                     onClick={() => setConfirmDeleteId(a.id)}
                     aria-label={`Remove ${a.name}`}
-                    className="pressable p-1 rounded text-muted hover:text-critical"
+                    className="pressable p-2 rounded text-muted hover:text-critical"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
@@ -218,7 +218,7 @@ export function AccountsView({
                     type="button"
                     onClick={() => setConfirmDeleteId(a.id)}
                     aria-label={`Remove ${a.name}`}
-                    className="pressable p-1 rounded text-muted hover:text-critical"
+                    className="pressable p-2 rounded text-muted hover:text-critical"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>

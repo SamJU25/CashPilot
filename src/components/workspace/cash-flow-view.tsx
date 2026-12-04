@@ -345,7 +345,7 @@ export function CashFlowView({
                       </div>
                       <div className="flex items-center justify-between gap-4">
                         <span className="text-muted">Money out</span>
-                        <Money amount={`-${pt.outflows}`} currency={currency} />
+                        <Money amount={-Math.abs(Number(pt.outflows) || 0)} currency={currency} />
                       </div>
                       {pt.events && (
                         <div className="text-muted pt-1 border-t border-line max-w-[240px] break-words">
@@ -400,7 +400,10 @@ export function CashFlowView({
                 min={0}
                 placeholder="e.g. 4000"
                 value={addMonthly}
-                onChange={(e) => setAddMonthly(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === '' || Number(v) >= 0) setAddMonthly(v);
+                }}
                 className="w-full px-2.5 py-1.5 rounded-md border border-line bg-surface tabular text-ink"
               />
             </label>
@@ -494,7 +497,7 @@ export function CashFlowView({
                         <Money amount={wk.inflows} currency={currency} signed decimals={false} />
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <Money amount={`-${wk.outflows}`} currency={currency} decimals={false} />
+                        <Money amount={-Math.abs(Number(wk.outflows) || 0)} currency={currency} decimals={false} />
                       </td>
                       <td className={cn('py-3 px-5 text-right font-medium', closingTone)}>
                         <Money amount={wk.closing} currency={currency} decimals={false} />

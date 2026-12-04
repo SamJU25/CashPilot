@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { Money } from './money';
 
@@ -47,7 +48,10 @@ export function KpiCard({
           <ChevronRight className="w-3.5 h-3.5 text-muted/70 shrink-0" strokeWidth={1.75} aria-hidden />
         ) : null}
       </div>
-      <div className={cn('kpi-num mt-2 min-w-0 truncate', toneClass)}>
+      <div
+        className={cn('kpi-num mt-2 min-w-0 truncate', toneClass)}
+        title={formatMoney(amount, currency)}
+      >
         <Money amount={amount} currency={currency} decimals={false} />
       </div>
       <div className="text-xs text-muted mt-2 truncate">{sublabel}</div>

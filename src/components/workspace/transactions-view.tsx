@@ -57,6 +57,8 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
     return () => clearTimeout(timer);
   }, [query]);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
@@ -71,10 +73,13 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
       });
       if (seq === loadSeqRef.current) {
         setData(res);
+        setLoadError(null);
       }
     } catch (err) {
       if (seq === loadSeqRef.current) {
-        toast.error(err instanceof Error ? err.message : 'Could not load transactions');
+        const msg = err instanceof Error ? err.message : 'Could not load transactions';
+        setLoadError(msg);
+        toast.error(msg);
       }
     } finally {
       if (seq === loadSeqRef.current) {
@@ -264,6 +269,18 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
               <div className="h-3 w-20 rounded bg-subtle" />
             </div>
           ))}
+        </div>
+      ) : loadError && !data ? (
+        <div className="p-10 rounded-xl bg-surface border border-line text-center space-y-3 text-xs">
+          <div className="text-sm font-medium text-ink">Could not load transactions</div>
+          <p className="text-muted">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="pressable px-3.5 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+          >
+            Retry
+          </button>
         </div>
       ) : items.length === 0 ? (
         <div className="p-10 rounded-xl bg-surface border border-line text-center space-y-2 text-xs">

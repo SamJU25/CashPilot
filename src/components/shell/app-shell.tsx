@@ -58,6 +58,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   const [bills, setBills] = useState<ScheduledBill[]>([]);
   const [invoices, setInvoices] = useState<CustomerInvoice[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
   const [confirmClearSample, setConfirmClearSample] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -78,9 +79,12 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       setImports(imps);
       setBills(bls);
       setInvoices(invs);
+      setLoadError(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not load workspace data');
+      const msg = err instanceof Error ? err.message : 'Could not load workspace data';
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoadingData(false);
     }
@@ -490,6 +494,21 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   <div className="h-[116px] rounded-xl bg-surface border border-line" />
                   <div className="h-[116px] rounded-xl bg-surface border border-line" />
                 </div>
+              </div>
+            ) : loadError && accounts.length === 0 ? (
+              <div className="max-w-md mx-auto my-10 p-6 rounded-xl bg-surface border border-line text-center space-y-3">
+                <div className="text-sm font-medium text-ink">Could not load your workspace</div>
+                <p className="text-xs text-muted">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadingData(true);
+                    void refreshAll();
+                  }}
+                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+                >
+                  Retry
+                </button>
               </div>
             ) : !loadingData && accounts.length === 0 && tab === 'cash' ? (
               <section className="max-w-xl mx-auto py-8 space-y-6">

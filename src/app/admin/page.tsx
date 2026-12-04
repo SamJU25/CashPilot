@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, RotateCcw, Search, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  ApiError,
   api,
   setAuthExpiredHandler,
   type AdminOrgSummary,
@@ -17,7 +18,8 @@ import { formatShortDate } from '@/lib/format';
 
 export default function AdminConsolePage() {
   const router = useRouter();
-  const [status, setStatus] = useState<'loading' | 'ready' | 'forbidden'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'forbidden' | 'error'>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [orgs, setOrgs] = useState<AdminOrgSummary[]>([]);
   const [usage, setUsage] = useState<AdminUsageItem[]>([]);
@@ -56,8 +58,14 @@ export default function AdminConsolePage() {
         }
         await loadAll();
         if (!cancelled) setStatus('ready');
-      } catch {
-        if (!cancelled) router.replace('/login');
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace('/login');
+        } else {
+          setLoadError(err instanceof Error ? err.message : 'Could not load admin console');
+          setStatus('error');
+        }
       }
     }
     void init();
@@ -121,6 +129,24 @@ export default function AdminConsolePage() {
           >
             Back to CashPilot
           </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <main className="min-h-[100dvh] bg-canvas flex items-center justify-center p-6">
+        <div className="max-w-sm w-full rounded-xl bg-surface border border-line p-6 text-center space-y-3">
+          <div className="text-sm font-medium text-ink">Could not load admin console</div>
+          <p className="text-xs text-muted">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+          >
+            Retry
+          </button>
         </div>
       </main>
     );
@@ -235,14 +261,14 @@ export default function AdminConsolePage() {
                   </tr>
                 ) : orgs.map((o) => (
                   <tr key={o.id} className="hover:bg-canvas">
-                    <td className="py-3 px-5">
-                      <div className="font-medium text-ink">{o.name}</div>
+                    <td className="py-3 px-5 max-w-[220px]">
+                      <div className="font-medium text-ink truncate" title={o.name}>{o.name}</div>
                       <div className="text-[11px] text-muted">
                         {o.base_currency} · Joined {formatShortDate(o.created_at, true)}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="text-ink">{o.owner_email || '—'}</div>
+                    <td className="py-3 px-4 max-w-[220px]">
+                      <div className="text-ink truncate" title={o.owner_email || undefined}>{o.owner_email || '—'}</div>
                       <div className="text-[11px] text-muted">
                         {o.email_verified ? 'Verified' : 'Unverified'}
                       </div>
@@ -261,7 +287,12 @@ export default function AdminConsolePage() {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right tabular text-ink">
-                      {o.tokens_used_period.toLocaleString()} / {o.monthly_token_limit.toLocaleString()}
+                      <div>{o.tokens_used_period.toLocaleString()} / {o.monthly_token_limit.toLocaleString()}</div>
+                      {(o.topup_token_balance ?? 0) > 0 && (
+                        <div className="text-[11px] text-muted">
+                          +{(o.topup_token_balance ?? 0).toLocaleString()} PAYG
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-muted">
                       {o.has_byok_key ? o.byok_provider || 'Active' : '—'}

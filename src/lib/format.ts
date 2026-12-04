@@ -111,6 +111,11 @@ export function getInitials(name: string): string {
       : rawParts;
   if (parts.length === 0) return 'U';
   if (parts.length === 1) {
+    if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+      const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const graphemes = Array.from(seg.segment(parts[0]), (s) => s.segment);
+      return graphemes.slice(0, 2).join('').toUpperCase();
+    }
     const chars = Array.from(parts[0]);
     return chars.slice(0, 2).join('').toUpperCase();
   }
