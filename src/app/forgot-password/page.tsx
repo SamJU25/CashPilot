@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
 
         <div className="rounded-xl bg-surface border border-line p-6 space-y-4 text-xs">
           {sent ? (
-            <div className="space-y-4">
+            <div key="sent" className="cp-step-in space-y-4">
               <p className="text-ink leading-relaxed">
                 If an account exists for <span className="font-medium">{email}</span>, a password
                 reset link has been sent.

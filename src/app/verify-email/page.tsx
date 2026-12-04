@@ -37,7 +37,7 @@ function VerifyEmailInner() {
     <div className="rounded-xl bg-surface border border-line p-6 space-y-4 text-xs">
       {status === 'loading' && <p className="text-muted">Confirming your email address…</p>}
       {status === 'verified' && (
-        <div className="space-y-4">
+        <div key="verified" className="cp-step-in space-y-4">
           <p className="text-ink leading-relaxed">
             Your email is verified. You can continue directly to your workspace.
           </p>
@@ -50,7 +50,7 @@ function VerifyEmailInner() {
         </div>
       )}
       {status === 'error' && (
-        <div className="space-y-4">
+        <div key="error" className="cp-step-in space-y-4">
           <p className="text-critical">{errorMsg}</p>
           <Link
             href="/"

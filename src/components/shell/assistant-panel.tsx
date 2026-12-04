@@ -735,47 +735,54 @@ export function AssistantPanel({
                         Retry
                       </button>
                     )}
-                    {m.proposedAction && m.actionStatus !== 'dismissed' && (
-                      <div className="w-full max-w-[88%] rounded-xl border border-line bg-canvas p-2.5 space-y-2">
-                        <div className="text-[11px] font-medium text-ink leading-snug break-words">
-                          {formatProposedSummary(m.proposedAction, currency)}
+                    {m.proposedAction && (
+                      <div
+                        className="cp-collapse w-full max-w-[88%]"
+                        data-open={m.actionStatus !== 'dismissed' ? 'true' : 'false'}
+                      >
+                        <div className="cp-collapse-inner">
+                          <div className="rounded-xl border border-line bg-canvas p-2.5 space-y-2">
+                            <div className="text-[11px] font-medium text-ink leading-snug break-words">
+                              {formatProposedSummary(m.proposedAction, currency)}
+                            </div>
+                            {m.proposedAction.type === 'create_bill' && (
+                              <div className="text-[11px] text-muted">
+                                Due {formatShortDate(m.proposedAction.payload.next_due_date, true)} ·{' '}
+                                {m.proposedAction.payload.category}
+                              </div>
+                            )}
+                            {m.proposedAction.type === 'create_invoice' && (
+                              <div className="text-[11px] text-muted">
+                                Due {formatShortDate(m.proposedAction.payload.due_on, true)}
+                              </div>
+                            )}
+                            {m.actionStatus === 'saved' ? (
+                              <div className="cp-step-in inline-flex items-center gap-1 text-[11px] font-medium text-good">
+                                <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
+                                Saved to workspace
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={m.actionStatus === 'saving'}
+                                  onClick={() => void confirmProposedAction(m.id, m.proposedAction!)}
+                                  className="pressable px-2.5 py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium disabled:opacity-40"
+                                >
+                                  {m.actionStatus === 'saving' ? 'Saving…' : 'Confirm & save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={m.actionStatus === 'saving'}
+                                  onClick={() => updateMessageStatus(activeId, m.id, 'dismissed')}
+                                  className="pressable px-2 py-1 rounded-lg border border-line text-[11px] text-muted hover:text-ink disabled:opacity-40"
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                        {m.proposedAction.type === 'create_bill' && (
-                          <div className="text-[11px] text-muted">
-                            Due {formatShortDate(m.proposedAction.payload.next_due_date, true)} ·{' '}
-                            {m.proposedAction.payload.category}
-                          </div>
-                        )}
-                        {m.proposedAction.type === 'create_invoice' && (
-                          <div className="text-[11px] text-muted">
-                            Due {formatShortDate(m.proposedAction.payload.due_on, true)}
-                          </div>
-                        )}
-                        {m.actionStatus === 'saved' ? (
-                          <div className="inline-flex items-center gap-1 text-[11px] font-medium text-good">
-                            <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Saved to workspace
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={m.actionStatus === 'saving'}
-                              onClick={() => void confirmProposedAction(m.id, m.proposedAction!)}
-                              className="pressable px-2.5 py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium disabled:opacity-40"
-                            >
-                              {m.actionStatus === 'saving' ? 'Saving…' : 'Confirm & save'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={m.actionStatus === 'saving'}
-                              onClick={() => updateMessageStatus(activeId, m.id, 'dismissed')}
-                              className="pressable px-2 py-1 rounded-lg border border-line text-[11px] text-muted hover:text-ink disabled:opacity-40"
-                            >
-                              Dismiss
-                            </button>
-                          </div>
-                        )}
                       </div>
                     )}
                     {m.chip && (

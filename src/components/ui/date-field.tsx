@@ -171,12 +171,14 @@ export function DateField({
                 <button
                   key={c.iso}
                   type="button"
+                  aria-pressed={isSelected}
+                  aria-current={isToday ? 'date' : undefined}
                   onClick={() => {
                     onChange(c.iso);
                     setOpen(false);
                   }}
                   className={cn(
-                    'h-8 rounded-lg tabular transition-colors',
+                    'h-8 rounded-lg tabular transition-[colors,transform] duration-150 active:scale-95',
                     isSelected
                       ? 'bg-ink text-canvas font-medium'
                       : c.inMonth
@@ -200,7 +202,7 @@ export function DateField({
                   onChange('');
                   setOpen(false);
                 }}
-                className="px-2 py-1.5 rounded text-muted hover:text-ink"
+                className="pressable px-2 py-1.5 rounded text-muted hover:text-ink"
               >
                 Clear
               </button>
@@ -213,7 +215,7 @@ export function DateField({
                 onChange(todayIso);
                 setOpen(false);
               }}
-              className="px-2 py-1.5 rounded font-medium text-ink hover:underline"
+              className="pressable px-2 py-1.5 rounded font-medium text-ink hover:underline"
             >
               Today
             </button>

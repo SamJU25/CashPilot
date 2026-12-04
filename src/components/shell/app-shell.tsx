@@ -318,7 +318,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('general');
                       setSettingsOpen(true);
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Settings className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Settings &amp; Profile
@@ -330,7 +330,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('plan');
                       setSettingsOpen(true);
                     }}
-                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <span className="inline-flex items-center gap-2">
                       <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
@@ -346,7 +346,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       setAprOpen(true);
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Percent className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Loan rate check
@@ -355,7 +355,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <Link
                       href="/admin"
                       onClick={() => setOrgMenuOpen(false)}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                      className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                     >
                       <Shield className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                       Admin console
@@ -368,7 +368,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       void handleLogout();
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
+                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
                   >
                     <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
                     Sign out
