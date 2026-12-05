@@ -1004,12 +1004,12 @@ export function OrgSettingsModal({
                         ) : tier === 'pro' ? (
                           <>
                             <QuotaBar
-                              label={`Monthly allowance${monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}`}
+                              label={`Monthly tokens${limit > 0 ? ` (~${Math.max(1, Math.round((limit / 3_000_000) * 550))} questions)` : ''}${monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}`}
                               valueLabel={`${used.toLocaleString()} / ${limit.toLocaleString()} (${pct}%)`}
                               pct={pct}
                             />
                             <QuotaBar
-                              label={`Daily chats${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                              label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
                               valueLabel={`${dailyUsed} / ${dailyLimit} today`}
                               pct={dailyPct}
                             />
@@ -1031,7 +1031,7 @@ export function OrgSettingsModal({
                               </span>
                             </div>
                             <QuotaBar
-                              label={`Daily chats${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                              label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
                               valueLabel={`${dailyUsed} / ${dailyLimit} today`}
                               pct={dailyPct}
                             />
@@ -1040,7 +1040,7 @@ export function OrgSettingsModal({
                           <div className="flex items-center justify-between gap-2 text-muted">
                             <span>Full AI assistant</span>
                             <span className="font-medium text-ink">
-                              Pro ({proMillions} tokens/mo) or your own key
+                              Pro (~{Math.max(1, Math.round((proDefaultLimit / 3_000_000) * 550))} questions/mo · {proMillions} tokens) or your own key
                             </span>
                           </div>
                         )}
