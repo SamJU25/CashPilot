@@ -154,11 +154,6 @@
   }
 }
 
-.cp-hero-grid {
-  background-image: radial-gradient(rgba(9, 9, 11, 0.11) 1.05px, transparent 1.05px);
-  background-size: 22px 22px;
-}
-
 .cp-card-elevated {
   box-shadow:
     0 0 0 0.5px rgba(9, 9, 11, 0.04),
