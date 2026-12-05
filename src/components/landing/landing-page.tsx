@@ -513,10 +513,10 @@ export function LandingPage() {
                     Balances match
                   </span>
                 </div>
-                <div className="p-4 sm:p-5 dot-grid space-y-2.5">
+                <div className="divide-y divide-line bg-surface">
                   <div
                     className={cn(
-                      'p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
+                      'px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '40ms', transitionTimingFunction: 'var(--ease-out)' }}
@@ -529,7 +529,7 @@ export function LandingPage() {
                   </div>
                   <div
                     className={cn(
-                      'p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
+                      'px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '70ms', transitionTimingFunction: 'var(--ease-out)' }}
@@ -547,16 +547,19 @@ export function LandingPage() {
                   </div>
                   <div
                     className={cn(
-                      'p-3 sm:p-3.5 rounded-xl bg-surface/80 border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
-                      s1Visible ? 'opacity-55 translate-y-0' : 'opacity-0 translate-y-2',
+                      'px-4 sm:px-5 py-3.5 bg-canvas/45 flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
+                      s1Visible ? 'opacity-65 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '95ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
-                    <div className="font-medium text-ink">
-                      AWS Cloud
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[11px] text-muted font-normal">
-                        Duplicate skipped
-                      </span>
+                    <div>
+                      <div className="font-medium text-ink">
+                        AWS Cloud
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[11px] text-muted font-normal">
+                          Duplicate skipped
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-muted mt-0.5">Software · 2026-03-12</div>
                     </div>
                     <span className="tabular text-muted shrink-0">-$640</span>
                   </div>
@@ -614,116 +617,114 @@ export function LandingPage() {
                   </button>
                 </div>
 
-                <div className="p-4 sm:p-5 dot-grid">
-                  <div className="rounded-xl bg-surface border border-line p-3 sm:p-3.5">
-                    <svg
-                      viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-                      className="w-full h-auto select-none"
-                      role="img"
-                      aria-label="13-week cash flow forecast"
-                    >
-                      <defs>
-                        <linearGradient id="cpPlaneArea" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={curveColor} stopOpacity="0.16" />
-                          <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
-                        </linearGradient>
-                      </defs>
+                <div className="p-4 sm:p-5 dot-grid bg-canvas/35">
+                  <svg
+                    viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+                    className="w-full h-auto select-none"
+                    role="img"
+                    aria-label="13-week cash flow forecast"
+                  >
+                    <defs>
+                      <linearGradient id="cpPlaneArea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={curveColor} stopOpacity="0.16" />
+                        <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
 
-                      <line
-                        x1={PAD_X}
-                        y1={bufferY}
-                        x2={CHART_W - PAD_RIGHT}
-                        y2={bufferY}
-                        stroke="var(--warning)"
-                        strokeOpacity="0.5"
-                        strokeDasharray="3 4"
-                        strokeWidth="1"
-                      />
-                      <line
-                        x1={PAD_X}
-                        y1={zeroY}
-                        x2={CHART_W - PAD_RIGHT}
-                        y2={zeroY}
-                        stroke="var(--text-muted)"
-                        strokeOpacity="0.3"
-                        strokeWidth="1"
-                      />
-                      {[
-                        { y: valueToY(30000), label: '$30k', color: 'var(--text-muted)' },
-                        { y: zeroY, label: '$0', color: 'var(--text-muted)' },
-                        { y: valueToY(-10000), label: '-$10k', color: 'var(--text-muted)' },
-                      ].map((t) => (
-                        <text
-                          key={t.label}
-                          x={PAD_X - 7}
-                          y={t.y + 4}
-                          textAnchor="end"
-                          fill={t.color}
-                          className="text-[14px] md:text-[11px]"
-                        >
-                          {t.label}
-                        </text>
-                      ))}
+                    <line
+                      x1={PAD_X}
+                      y1={bufferY}
+                      x2={CHART_W - PAD_RIGHT}
+                      y2={bufferY}
+                      stroke="var(--warning)"
+                      strokeOpacity="0.5"
+                      strokeDasharray="3 4"
+                      strokeWidth="1"
+                    />
+                    <line
+                      x1={PAD_X}
+                      y1={zeroY}
+                      x2={CHART_W - PAD_RIGHT}
+                      y2={zeroY}
+                      stroke="var(--text-muted)"
+                      strokeOpacity="0.3"
+                      strokeWidth="1"
+                    />
+                    {[
+                      { y: valueToY(30000), label: '$30k', color: 'var(--text-muted)' },
+                      { y: zeroY, label: '$0', color: 'var(--text-muted)' },
+                      { y: valueToY(-10000), label: '-$10k', color: 'var(--text-muted)' },
+                    ].map((t) => (
                       <text
-                        x={CHART_W - PAD_RIGHT - 2}
-                        y={bufferY - 5}
+                        key={t.label}
+                        x={PAD_X - 7}
+                        y={t.y + 4}
                         textAnchor="end"
-                        fill="var(--warning)"
-                        className="text-[13px] md:text-[11px] font-medium"
+                        fill={t.color}
+                        className="text-[14px] md:text-[11px]"
                       >
-                        Buf $5k
+                        {t.label}
                       </text>
-                      <path d={buildAreaPath(displayPoints)} fill="url(#cpPlaneArea)" />
-                      <path
-                        d={buildLinePath(displayPoints)}
-                        fill="none"
-                        stroke={curveColor}
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        style={{ transition: 'stroke 260ms ease' }}
-                      />
-                      {displayPoints.map((v, i) => {
-                        const cx = indexToX(i);
-                        const cy = valueToY(v);
-                        const isDip = i === 5;
-                        return (
-                          <g key={WEEK_LABELS[i]}>
-                            {isDip && (
-                              <circle
-                                cx={cx}
-                                cy={cy}
-                                r="6.5"
-                                fill={curveColor}
-                                fillOpacity="0.18"
-                                style={{ transition: 'fill 260ms ease' }}
-                              />
-                            )}
+                    ))}
+                    <text
+                      x={CHART_W - PAD_RIGHT - 2}
+                      y={bufferY - 5}
+                      textAnchor="end"
+                      fill="var(--warning)"
+                      className="text-[13px] md:text-[11px] font-medium"
+                    >
+                      Buf $5k
+                    </text>
+                    <path d={buildAreaPath(displayPoints)} fill="url(#cpPlaneArea)" />
+                    <path
+                      d={buildLinePath(displayPoints)}
+                      fill="none"
+                      stroke={curveColor}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{ transition: 'stroke 260ms ease' }}
+                    />
+                    {displayPoints.map((v, i) => {
+                      const cx = indexToX(i);
+                      const cy = valueToY(v);
+                      const isDip = i === 5;
+                      return (
+                        <g key={WEEK_LABELS[i]}>
+                          {isDip && (
                             <circle
                               cx={cx}
                               cy={cy}
-                              r={isDip ? 3.5 : 1.8}
-                              fill={isDip ? curveColor : 'var(--bg-surface)'}
-                              stroke={curveColor}
-                              strokeWidth="1.5"
-                              style={{ transition: 'fill 260ms ease, stroke 260ms ease' }}
+                              r="6.5"
+                              fill={curveColor}
+                              fillOpacity="0.18"
+                              style={{ transition: 'fill 260ms ease' }}
                             />
-                            {i % 3 === 0 && (
-                              <text
-                                x={cx}
-                                y={CHART_H - 4}
-                                textAnchor="middle"
-                                fill="var(--text-muted)"
-                                className="text-[14px] md:text-[11px]"
-                              >
-                                {WEEK_LABELS[i]}
-                              </text>
-                            )}
-                          </g>
-                        );
-                      })}
-                    </svg>
-                  </div>
+                          )}
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={isDip ? 3.5 : 1.8}
+                            fill={isDip ? curveColor : 'var(--bg-surface)'}
+                            stroke={curveColor}
+                            strokeWidth="1.5"
+                            style={{ transition: 'fill 260ms ease, stroke 260ms ease' }}
+                          />
+                          {i % 3 === 0 && (
+                            <text
+                              x={cx}
+                              y={CHART_H - 4}
+                              textAnchor="middle"
+                              fill="var(--text-muted)"
+                              className="text-[14px] md:text-[11px]"
+                            >
+                              {WEEK_LABELS[i]}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
                 </div>
               </div>
 
@@ -773,7 +774,7 @@ export function LandingPage() {
                   <span className="font-medium text-ink">Upcoming &amp; overdue</span>
                   <span className="text-muted">Synced to forecast</span>
                 </div>
-                <div className="p-4 sm:p-5 dot-grid space-y-2.5">
+                <div className="p-4 sm:p-5 bg-canvas/45 space-y-2.5">
                   <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
                     <div>
                       <div className="font-medium text-ink">Team Payroll</div>
@@ -838,7 +839,7 @@ export function LandingPage() {
                   <span className="font-medium text-ink">Ask CashPilot</span>
                   <span className="text-muted">1-click actions</span>
                 </div>
-                <div className="p-4 sm:p-5 dot-grid space-y-3">
+                <div className="p-4 sm:p-5 bg-canvas/45 space-y-3">
                   <div
                     className={cn(
                       'flex justify-end transition-[opacity,transform] duration-[240ms]',
@@ -858,7 +859,7 @@ export function LandingPage() {
                       )}
                       style={{ transitionDelay: '70ms', transitionTimingFunction: 'var(--ease-out)' }}
                     >
-                      Drafted a monthly bill for Office Rent ($2,500.00). Confirm below to add it to
+                      Drafted a monthly bill for Office Rent ($2,500). Confirm below to add it to
                       your forecast.
                     </div>
                     <div
@@ -869,7 +870,7 @@ export function LandingPage() {
                       style={{ transitionDelay: '95ms', transitionTimingFunction: 'var(--ease-out)' }}
                     >
                       <div className="font-medium text-ink">
-                        Schedule Office Rent ($2,500.00, monthly)
+                        Schedule Office Rent ($2,500, monthly)
                       </div>
                       {rentSaved ? (
                         <button
@@ -933,7 +934,7 @@ export function LandingPage() {
                   <p className="text-ink-2 leading-relaxed">
                     Core cash flow planning and tracking for self-funded businesses.
                   </p>
-                  <ul className="space-y-2 text-xs sm:text-[13px] text-muted pt-1">
+                  <ul className="space-y-2 text-xs sm:text-[13px] text-ink-2 pt-1">
                     <li>· CSV &amp; digital PDF statement import</li>
                     <li>· 4 to 26-week forecast &amp; scenario testing</li>
                     <li>· Bills, overdue invoices &amp; loan rate check</li>
@@ -959,7 +960,7 @@ export function LandingPage() {
                   <p className="text-ink-2 leading-relaxed">
                     Full AI financial assistant included, with pay-as-you-go top-ups when you need extra runway.
                   </p>
-                  <ul className="space-y-2 text-xs sm:text-[13px] text-muted pt-1">
+                  <ul className="space-y-2 text-xs sm:text-[13px] text-ink-2 pt-1">
                     <li>· Everything in Free</li>
                     <li>· Full AI assistant (~550 questions/mo · 3M tokens)</li>
                     <li>· Pay-as-you-go +2M token packs ($3, never expire)</li>
