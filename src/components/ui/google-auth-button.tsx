@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { detectBrowserTimezone } from '@/lib/format';
@@ -14,6 +14,7 @@ interface GoogleAuthButtonProps {
 export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAuthButtonProps) {
   const [status, setStatus] = useState<'loading' | 'enabled' | 'disabled' | 'error'>('loading');
   const [redirecting, setRedirecting] = useState(false);
+  const navTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,16 +26,30 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
       .catch(() => {
         if (!cancelled) setStatus('error');
       });
+
+    const onPageShow = () => {
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+        navTimerRef.current = null;
+      }
+      setRedirecting(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('pageshow', onPageShow);
+      if (navTimerRef.current !== null) {
+        window.clearTimeout(navTimerRef.current);
+      }
     };
   }, []);
 
   async function handleClick() {
-    if (redirecting || status === 'loading') return;
+    if (redirecting) return;
 
     let current = status;
-    if (current === 'error') {
+    if (current === 'loading' || current === 'error') {
       setRedirecting(true);
       try {
         const res = await api.authProviders();
@@ -62,19 +77,28 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
     }
 
     setRedirecting(true);
+    if (navTimerRef.current !== null) {
+      window.clearTimeout(navTimerRef.current);
+    }
+    navTimerRef.current = window.setTimeout(() => {
+      navTimerRef.current = null;
+      setRedirecting(false);
+      toast.info('Could not open Google sign-in here. Open this page in your regular browser or continue with email.');
+    }, 2500);
+
     const qs = new URLSearchParams({
       next: '/',
       currency,
       tz: detectBrowserTimezone(),
     });
-    window.location.href = `/api/v1/auth/google/start?${qs.toString()}`;
+    window.location.assign(`/api/v1/auth/google/start?${qs.toString()}`);
   }
 
   return (
     <button
       type="button"
-      disabled={status === 'loading' || redirecting}
-      aria-busy={status === 'loading' || redirecting}
+      disabled={redirecting}
+      aria-busy={redirecting}
       onClick={() => void handleClick()}
       className={cn(
         'pressable cp-input w-full min-h-[42px] py-2.5 px-3 rounded-lg border bg-canvas text-ink font-medium inline-flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:pointer-events-none',
