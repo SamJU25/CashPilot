@@ -127,7 +127,7 @@ export default function SignupPage() {
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 placeholder="Acme Trading"
-                className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                className="w-full h-9 px-3 rounded-lg border border-line bg-canvas text-ink"
               />
             </label>
 
@@ -139,7 +139,7 @@ export default function SignupPage() {
                 options={CURRENCY_OPTIONS}
                 align="end"
                 ariaLabel="Currency"
-                className="w-full"
+                className="w-full h-9 py-0"
               />
             </div>
           </div>
@@ -193,7 +193,7 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable w-full py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+            className="pressable w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
           >
             {submitting ? 'Creating account…' : 'Create account'}
           </button>

@@ -102,7 +102,7 @@ function ResetPasswordInner() {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable w-full py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+            className="pressable w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
           >
             {submitting ? 'Updating…' : 'Update password'}
           </button>

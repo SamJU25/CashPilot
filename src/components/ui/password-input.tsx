@@ -37,10 +37,8 @@ export function PasswordInput({ className, value, ...props }: PasswordInputProps
           }}
           aria-label={visible ? 'Hide password' : 'Show password'}
           className={cn(
-            'pressable p-2 rounded text-muted hover:text-ink',
-            Boolean(value)
-              ? 'opacity-65 pointer-events-auto hover:opacity-100'
-              : 'opacity-0 pointer-events-none group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus:opacity-100 focus:pointer-events-auto',
+            'pressable p-2 rounded text-muted hover:text-ink pointer-events-auto transition-opacity',
+            visible || Boolean(value) ? 'opacity-90' : 'opacity-55 hover:opacity-90',
           )}
         >
           {visible ? (

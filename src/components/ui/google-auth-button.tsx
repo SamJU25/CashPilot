@@ -44,7 +44,7 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
     <button
       type="button"
       onClick={handleClick}
-      className="pressable w-full py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 inline-flex items-center justify-center gap-2.5"
+      className="pressable w-full min-h-[42px] py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 inline-flex items-center justify-center gap-2.5"
     >
       <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
         <path

@@ -376,13 +376,13 @@ export function LandingPage() {
         <div
           id="how-it-works"
           ref={trackRef}
-          className="scroll-mt-16 relative w-full max-w-5xl mx-auto pl-11 pr-4 sm:pr-8 md:px-8 pt-10 pb-16 sm:pt-14 sm:pb-24"
+          className="scroll-mt-16 relative w-full max-w-5xl mx-auto pl-12 pr-4 sm:pr-8 md:px-8 pt-10 pb-16 sm:pt-14 sm:pb-24"
         >
           {/* S-Curve Flight Path & Origami Paper Plane (1:1 CSS px) */}
           <div
             ref={corridorRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-6 left-1.5 md:inset-y-8 md:left-1/2 md:-translate-x-1/2 w-[36px] md:w-[120px] z-10"
+            className="pointer-events-none absolute inset-y-6 left-1 md:inset-y-8 md:left-1/2 md:-translate-x-1/2 w-[32px] md:w-[120px] z-10"
           >
             <svg
               viewBox={`0 0 ${corridorSize.w} ${corridorSize.h}`}
@@ -429,7 +429,7 @@ export function LandingPage() {
               }}
               className="absolute will-change-transform"
             >
-              <svg viewBox="-22 -22 44 44" className="w-[30px] h-[30px] md:w-[42px] md:h-[42px] overflow-visible">
+              <svg viewBox="-22 -22 44 44" className="w-[26px] h-[26px] md:w-[42px] md:h-[42px] overflow-visible">
                 <path d="M 19 0 L -15 -12 L -7 0 L -15 12 Z" fill="var(--text-primary)" />
               </svg>
             </div>
@@ -446,7 +446,7 @@ export function LandingPage() {
             >
               <svg
                 viewBox="-22 -22 44 44"
-                className="w-[30px] h-[30px] md:w-[42px] md:h-[42px] overflow-visible"
+                className="w-[26px] h-[26px] md:w-[42px] md:h-[42px] overflow-visible"
               >
                 {/* Upper swept wing */}
                 <path
@@ -653,7 +653,6 @@ export function LandingPage() {
                       />
                       {[
                         { y: valueToY(30000), label: '$30k', color: 'var(--text-muted)' },
-                        { y: bufferY, label: 'Buf $5k', color: 'var(--warning)' },
                         { y: zeroY, label: '$0', color: 'var(--text-muted)' },
                         { y: valueToY(-10000), label: '-$10k', color: 'var(--text-muted)' },
                       ].map((t) => (
@@ -668,6 +667,15 @@ export function LandingPage() {
                           {t.label}
                         </text>
                       ))}
+                      <text
+                        x={CHART_W - PAD_RIGHT - 2}
+                        y={bufferY - 5}
+                        textAnchor="end"
+                        fill="var(--warning)"
+                        className="text-[13px] md:text-[11px] font-medium"
+                      >
+                        Buf $5k
+                      </text>
                       <path d={buildAreaPath(displayPoints)} fill="url(#cpPlaneArea)" />
                       <path
                         d={buildLinePath(displayPoints)}
