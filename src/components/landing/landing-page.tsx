@@ -351,16 +351,6 @@ export function LandingPage() {
               Sign in
             </Link>
           </div>
-          <div
-            className="animate-fade-up flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] text-muted pt-1"
-            style={{ animationDelay: '95ms' }}
-          >
-            <span>Sample data included</span>
-            <span aria-hidden="true">·</span>
-            <span>4 to 26-week forecast</span>
-            <span aria-hidden="true">·</span>
-            <span>15+ currencies</span>
-          </div>
         </section>
 
         {/* Full-width hairline divider */}
