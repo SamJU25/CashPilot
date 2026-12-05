@@ -142,14 +142,15 @@
 
 .cp-hero-aura {
   background:
-    radial-gradient(54% 56% at 24% 12%, rgba(30, 58, 95, 0.14) 0%, rgba(30, 58, 95, 0.04) 50%, transparent 80%),
-    radial-gradient(50% 54% at 78% 18%, rgba(4, 120, 87, 0.11) 0%, rgba(4, 120, 87, 0.03) 50%, transparent 80%),
-    radial-gradient(46% 50% at 52% 84%, rgba(30, 58, 95, 0.06) 0%, transparent 76%);
+    radial-gradient(58% 58% at 20% 10%, rgba(30, 58, 95, 0.24) 0%, rgba(30, 58, 95, 0.08) 46%, transparent 78%),
+    radial-gradient(52% 56% at 82% 16%, rgba(4, 120, 87, 0.20) 0%, rgba(4, 120, 87, 0.06) 46%, transparent 78%),
+    radial-gradient(46% 42% at 52% 46%, rgba(30, 58, 95, 0.09) 0%, transparent 72%),
+    radial-gradient(54% 52% at 50% 92%, rgba(4, 120, 87, 0.10) 0%, rgba(30, 58, 95, 0.08) 45%, transparent 78%);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .cp-hero-aura {
-    animation: cp-aura-drift 20s ease-in-out infinite alternate;
+    animation: cp-aura-drift 14s ease-in-out infinite alternate;
   }
 }
 
@@ -182,10 +183,10 @@
 
 @keyframes cp-aura-drift {
   from {
-    transform: translate3d(-1.5%, -1%, 0) scale(1);
+    transform: translate3d(-2.5%, -2%, 0) scale(1);
   }
   to {
-    transform: translate3d(1.5%, 1.5%, 0) scale(1.04);
+    transform: translate3d(2.5%, 2%, 0) scale(1.06);
   }
 }
 
