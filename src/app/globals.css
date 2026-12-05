@@ -33,7 +33,6 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    letter-spacing: -0.005em;
   }
 
   button,

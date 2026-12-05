@@ -24,6 +24,10 @@ const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
   { value: 'groq', label: 'Groq' },
 ];
 
+const BYOK_PROVIDER_LABELS: Record<string, string> = Object.fromEntries(
+  BYOK_PROVIDER_OPTIONS.map((p) => [p.value, p.label]),
+);
+
 function QuotaBar({
   label,
   valueLabel,
@@ -410,35 +414,35 @@ export function OrgSettingsModal({
               });
             }
           }}
-          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-24px)] sm:w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
         >
           {/* Header */}
-          <div className="px-6 pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">
-                Settings &amp; profile
+                Settings
               </Dialog.Title>
               <Dialog.Description className="text-xs text-muted mt-0.5">
-                Your account, workspace defaults, and password
+                Profile, workspace defaults, and billing
               </Dialog.Description>
             </div>
             <Dialog.Close
-              className="pressable p-1 rounded-md text-muted hover:text-ink"
+              className="pressable p-2 -mr-1 -mt-1 rounded-lg text-muted hover:text-ink hover:bg-subtle/60"
               aria-label="Close"
             >
-              <X className="w-4 h-4" strokeWidth={1.5} />
+              <X className="w-4 h-4" strokeWidth={1.6} />
             </Dialog.Close>
           </div>
 
           {/* Single Scrollable Body */}
-          <div className="p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs">
+          <div className="p-4 sm:p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs">
             <form
               id="settings-form"
               onSubmit={handleSaveAll}
               className="space-y-6"
             >
             {/* Profile Section */}
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <div className="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
                 <div className="w-9 h-9 rounded-full bg-ink text-canvas flex items-center justify-center text-xs font-semibold shrink-0">
                   {getInitials(fullName || user.full_name)}
@@ -470,18 +474,19 @@ export function OrgSettingsModal({
             </section>
 
             {/* Workspace Section */}
-            <section className="pt-5 border-t border-line space-y-3.5">
-              <div className="font-medium text-ink">Workspace</div>
+            <section className="pt-6 border-t border-line space-y-4">
+              <h3 className="text-[13px] font-semibold text-ink">Workspace</h3>
 
               <label className="block space-y-1.5">
                 <span className="text-muted">Company name</span>
                 <input
                   type="text"
                   required
+                  disabled={!canManageOrg}
                   maxLength={120}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink disabled:opacity-60"
                 />
               </label>
 
@@ -493,11 +498,12 @@ export function OrgSettingsModal({
                     onChange={setCurrency}
                     options={CURRENCY_OPTIONS}
                     ariaLabel="Base currency"
+                    disabled={!canManageOrg}
                     className="w-full"
                   />
                   {currency !== org.base_currency && (
                     <p className="text-[11px] text-warning leading-snug pt-0.5">
-                      Changing currency updates symbols only. Review your safety buffer below.
+                      Updates display symbols only — check your safety buffer
                     </p>
                   )}
                 </div>
@@ -508,13 +514,14 @@ export function OrgSettingsModal({
                     onChange={setTimezone}
                     options={tzOptions}
                     ariaLabel="Timezone"
+                    disabled={!canManageOrg}
                     className="w-full"
                   />
                   {timezone === 'UTC' && browserTz && browserTz !== 'UTC' && (
                     <button
                       type="button"
                       onClick={() => setTimezone(browserTz)}
-                      className="text-[11px] text-accent hover:underline text-left leading-snug pt-0.5"
+                      className="text-[11px] text-accent hover:underline text-left leading-snug pt-0.5 py-1"
                     >
                       Use browser timezone ({browserTz})
                     </button>
@@ -531,16 +538,17 @@ export function OrgSettingsModal({
                     id="org-safety-buffer"
                     type="number"
                     inputMode="decimal"
+                    disabled={!canManageOrg}
                     min={0}
                     step={isZeroDecCurrency ? '1' : '0.01'}
                     value={safetyBuffer}
                     onChange={(e) => setSafetyBuffer(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink disabled:opacity-60"
                   />
                   {suggestedBuffer !== null && suggestedBuffer > 0 ? (
                     Math.abs((Number(safetyBuffer) || 0) - suggestedBuffer) < 1 ? (
                       <p className="text-[11px] text-muted leading-snug">
-                        Matches ~1 month of projected expenses.
+                        Matches ~1 month of expenses
                       </p>
                     ) : (
                       <button
@@ -552,7 +560,7 @@ export function OrgSettingsModal({
                               : String(suggestedBuffer),
                           )
                         }
-                        className="text-[11px] text-accent hover:underline text-left leading-snug"
+                        className="text-[11px] text-accent hover:underline text-left leading-snug py-1"
                       >
                         Use 1-mo expenses (~
                         {formatMoney(suggestedBuffer, currency, { decimals: false })})
@@ -560,8 +568,9 @@ export function OrgSettingsModal({
                     )
                   ) : (
                     <p className="text-[11px] text-muted leading-snug">
-                      Recommended: ~1 month of expenses
-                      {suggestedBuffer === 0 ? ' (import a CSV or add bills to estimate).' : '.'}
+                      {suggestedBuffer === 0
+                        ? 'Import a CSV or add bills to estimate 1-mo expenses'
+                        : 'Suggested: ~1 month of expenses'}
                     </p>
                   )}
                 </div>
@@ -571,19 +580,20 @@ export function OrgSettingsModal({
                   <input
                     type="number"
                     inputMode="decimal"
+                    disabled={!canManageOrg}
                     min={1}
                     max={500}
                     step="0.5"
                     value={maxApr}
                     onChange={(e) => setMaxApr(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink disabled:opacity-60"
                   />
                 </label>
               </div>
             </section>
 
             {/* Collapsible Password Section */}
-            <section className="pt-5 border-t border-line space-y-3">
+            <section className="pt-6 border-t border-line space-y-3">
               <button
                 type="button"
                 aria-expanded={showPassword}
@@ -597,21 +607,21 @@ export function OrgSettingsModal({
                     return !v;
                   });
                 }}
-                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80 transition-opacity duration-150"
+                className="w-full flex items-center justify-between text-left py-2 text-ink hover:opacity-80 transition-opacity duration-150"
               >
-                <span className="inline-flex items-center gap-2 font-medium">
-                  <Lock className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
-                  {user.has_password === false ? 'Set password (optional)' : 'Change password'}
+                <span className="inline-flex items-center gap-2 text-[13px] font-semibold">
+                  <Lock className="w-4 h-4 text-muted" strokeWidth={1.6} />
+                  {user.has_password === false ? 'Set password' : 'Change password'}
                 </span>
                 <ChevronDown
                   className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showPassword ? 'rotate-0' : '-rotate-90'}`}
-                  strokeWidth={1.5}
+                  strokeWidth={1.6}
                 />
               </button>
 
               <div className="cp-collapse" data-open={showPassword ? 'true' : 'false'}>
                 <div className="cp-collapse-inner">
-                  <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+                  <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
                   {user.has_password !== false && (
                     <div className="space-y-1.5">
                       <label htmlFor="settings-current-password" className="block text-muted">
@@ -665,21 +675,21 @@ export function OrgSettingsModal({
             <section
               ref={planSectionRef}
               tabIndex={-1}
-              className="pt-5 border-t border-line space-y-3 outline-none"
+              className="pt-6 border-t border-line space-y-4 outline-none"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 font-medium text-ink">
-                  <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
+                <h3 className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink">
+                  <CreditCard className="w-4 h-4 text-muted" strokeWidth={1.6} />
                   Plan &amp; Billing
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-subtle text-[11px] font-medium text-ink uppercase">
+                </h3>
+                <span className="px-2 py-0.5 rounded-md bg-subtle text-[11px] font-medium text-ink-2 capitalize">
                   {org.has_byok_key
-                    ? `${billing?.plan_tier ?? org.plan_tier ?? 'free'} · Custom key`
+                    ? `${billing?.plan_tier ?? org.plan_tier ?? 'free'} · Own key`
                     : (billing?.plan_tier ?? org.plan_tier ?? 'free')}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-2.5">
+              <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
                 {(() => {
                   const tier = billing?.plan_tier ?? org.plan_tier ?? 'free';
                   const used = billing?.tokens_used_period ?? org.tokens_used_period ?? 0;
@@ -709,28 +719,32 @@ export function OrgSettingsModal({
                     dailyLimit > 0 ? Math.min(100, Math.round((dailyUsed / dailyLimit) * 100)) : 0;
                   const monthlyExhausted = tier === 'pro' && limit > 0 && used >= limit;
                   const showTopupButton = !org.has_byok_key && monthlyExhausted;
+                  const providerLabel =
+                    (org.byok_provider && BYOK_PROVIDER_LABELS[org.byok_provider]) ||
+                    org.byok_provider ||
+                    'custom';
                   return (
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <div className="space-y-0.5 min-w-0 flex-1">
                           <div className="font-medium text-ink">
                             {tier === 'pro' ? `Pro plan ($${proPrice}/mo)` : 'Free plan ($0/mo)'}
                           </div>
-                          <div className="text-[11px] text-muted">
+                          <div className="text-[11px] text-muted leading-snug">
                             {org.has_byok_key
-                              ? `Connected to your ${org.byok_provider ?? 'custom'} key (••••${org.byok_key_last4 ?? '****'})`
+                              ? `Using your ${providerLabel} key (••••${org.byok_key_last4 ?? '****'})`
                               : tier === 'pro'
                                 ? monthlyExhausted
                                   ? topupBal > 0
-                                    ? `Monthly allowance reached — using ${topupBal.toLocaleString()} extra tokens`
-                                    : `Monthly allowance reached — add a $${packPrice} (+${packMillions}) pack to keep chatting.`
-                                  : `${remaining.toLocaleString()} AI tokens remaining this month`
+                                    ? `Monthly limit reached — using ${topupBal.toLocaleString()} extra tokens`
+                                    : `Monthly limit reached — add a $${packPrice} (+${packMillions}) pack`
+                                  : `${remaining.toLocaleString()} tokens left this month`
                                 : topupBal > 0
-                                  ? `${topupBal.toLocaleString()} extra AI tokens remaining`
-                                  : 'Forecasts, bills & basic Q&A included.'}
+                                  ? `${topupBal.toLocaleString()} top-up tokens left`
+                                  : 'Forecasts, bills & basic Q&A'}
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {tier === 'pro' && billing?.billing_provider !== 'stripe' ? (
                             billingLoading ? (
                               <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-muted font-medium">
@@ -754,7 +768,7 @@ export function OrgSettingsModal({
                                 if (!statusObj.stripe_configured) {
                                   setShowByok(true);
                                   toast.info(
-                                    'Online checkout is not enabled yet. Connect your own API key below or contact support.',
+                                    'Online checkout is not enabled yet — add your own AI key below',
                                   );
                                   return;
                                 }
@@ -771,7 +785,7 @@ export function OrgSettingsModal({
                                   setBillingBusy(false);
                                 }
                               }}
-                              className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40 shrink-0"
+                              className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40 shrink-0"
                             >
                               {billingLoading
                                 ? 'Loading…'
@@ -797,7 +811,7 @@ export function OrgSettingsModal({
                                 if (!statusObj.topup_configured) {
                                   setShowByok(true);
                                   toast.info(
-                                    'Pay-as-you-go checkout is not enabled yet. Connect your own API key below or contact support.',
+                                    'Top-up checkout is not enabled yet — add your own AI key below',
                                   );
                                   return;
                                 }
@@ -811,18 +825,18 @@ export function OrgSettingsModal({
                                   setTopupBusy(false);
                                 }
                               }}
-                              className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                              className="pressable px-3 py-2 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
                             >
                               {topupBusy ? 'Opening…' : `+${packMillions} tokens ($${packPrice})`}
                             </button>
                           )}
                         </div>
                       </div>
-                      <div className="pt-2.5 border-t border-line/70 space-y-2.5 text-[11px]">
+                      <div className="pt-3 border-t border-line/70 space-y-2.5 text-[11px]">
                         {org.has_byok_key ? (
                           <div className="flex items-center justify-between gap-2 text-muted">
-                            <span>AI usage</span>
-                            <span className="font-medium text-ink">Unlimited (your API key)</span>
+                            <span>Monthly limit</span>
+                            <span className="font-medium text-ink">Bypassed (your API key)</span>
                           </div>
                         ) : tier === 'pro' ? (
                           <>
@@ -838,9 +852,9 @@ export function OrgSettingsModal({
                             />
                             {topupBal > 0 && (
                               <div className="flex items-center justify-between gap-2 text-muted pt-0.5">
-                                <span>Extra tokens (never expire)</span>
+                                <span>Top-up balance</span>
                                 <span className="font-medium text-ink tabular-nums">
-                                  {topupBal.toLocaleString()} left
+                                  {topupBal.toLocaleString()} left · no expiry
                                 </span>
                               </div>
                             )}
@@ -848,9 +862,9 @@ export function OrgSettingsModal({
                         ) : topupBal > 0 ? (
                           <>
                             <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Extra tokens (never expire)</span>
+                              <span>Top-up balance</span>
                               <span className="font-medium text-ink tabular-nums">
-                                {topupBal.toLocaleString()} left
+                                {topupBal.toLocaleString()} left · no expiry
                               </span>
                             </div>
                             <QuotaBar
@@ -884,24 +898,23 @@ export function OrgSettingsModal({
                 type="button"
                 aria-expanded={showByok}
                 onClick={() => setShowByok((v) => !v)}
-                className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80 transition-opacity duration-150"
+                className="w-full flex items-center justify-between text-left py-2 text-ink hover:opacity-80 transition-opacity duration-150"
               >
-                <span className="inline-flex items-center gap-2 font-medium">
-                  <KeyRound className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
-                  Use your own AI key (optional)
+                <span className="inline-flex items-center gap-2 text-[13px] font-semibold">
+                  <KeyRound className="w-4 h-4 text-muted" strokeWidth={1.6} />
+                  Use your own AI key
                 </span>
                 <ChevronDown
                   className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showByok ? 'rotate-0' : '-rotate-90'}`}
-                  strokeWidth={1.5}
+                  strokeWidth={1.6}
                 />
               </button>
 
               <div className="cp-collapse" data-open={showByok ? 'true' : 'false'}>
                 <div className="cp-collapse-inner">
-                  <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-3">
+                  <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
                   <p className="text-[11px] text-muted leading-snug">
-                    Encrypted on save and never shown again. Connect your own OpenRouter, OpenAI,
-                    Anthropic (Claude), Gemini, DeepSeek, Z.ai, or Groq key to skip monthly limits.
+                    Stored encrypted. Uses your provider account instead of CashPilot&apos;s monthly token limit.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
@@ -918,13 +931,14 @@ export function OrgSettingsModal({
                         options={BYOK_PROVIDER_OPTIONS}
                         placeholder="Select provider"
                         ariaLabel="AI provider"
+                        disabled={!canManageOrg}
                         className="w-full bg-surface"
                       />
                     </div>
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <label htmlFor="settings-byok-model" className="text-muted">
-                          Model (optional)
+                          Model
                         </label>
                         {byokProvider &&
                           (byokKeyInput.trim() || (org.has_byok_key && org.byok_provider === byokProvider)) && (
@@ -943,7 +957,7 @@ export function OrgSettingsModal({
                                 if (reqId !== modelsReqSeqRef.current) return;
                                 setFetchedModels(res.models);
                                 if (res.models.length === 0) {
-                                  toast.info('No models returned. Enter any model ID manually.');
+                                  toast.info('No models returned — enter a model ID manually');
                                 }
                               } catch (err) {
                                 if (reqId !== modelsReqSeqRef.current) return;
@@ -956,7 +970,7 @@ export function OrgSettingsModal({
                             }}
                             className="text-[11px] font-medium text-accent hover:underline disabled:opacity-40"
                           >
-                            {loadingModels ? 'Loading…' : 'Load live models'}
+                            {loadingModels ? 'Loading…' : 'Load models'}
                           </button>
                         )}
                       </div>
@@ -969,7 +983,7 @@ export function OrgSettingsModal({
                           }
                           onChange={(v) => setByokModel(v === '__custom__' ? '' : v)}
                           options={[
-                            { value: '__custom__', label: 'Provider default / custom ID' },
+                            { value: '__custom__', label: 'Use provider default' },
                             ...fetchedModels.map((m) => ({
                               value: m.id,
                               label: m.label === m.id ? m.id : `${m.label} (${m.id})`,
@@ -977,6 +991,7 @@ export function OrgSettingsModal({
                             })),
                           ]}
                           ariaLabel="Fetched provider model"
+                          disabled={!canManageOrg}
                           className="w-full bg-surface"
                         />
                       )}
@@ -992,15 +1007,22 @@ export function OrgSettingsModal({
                             void saveByokConfig(true);
                           }
                         }}
-                        placeholder="Leave blank for provider default"
+                        placeholder="Provider default"
                         className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink disabled:opacity-60"
                       />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="settings-byok-key" className="block text-muted">
-                      API key {org.has_byok_key ? `(saved · ••••${org.byok_key_last4})` : ''}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="settings-byok-key" className="text-muted">
+                        API key
+                      </label>
+                      {org.has_byok_key && (
+                        <span className="text-[11px] text-muted tabular-nums">
+                          Saved ••••{org.byok_key_last4}
+                        </span>
+                      )}
+                    </div>
                     <PasswordInput
                       id="settings-byok-key"
                       disabled={!canManageOrg}
@@ -1016,17 +1038,17 @@ export function OrgSettingsModal({
                       placeholder={
                         org.has_byok_key && byokProvider === org.byok_provider
                           ? 'Enter new key to replace'
-                          : 'Paste your provider API key'
+                          : 'Paste API key'
                       }
                       className="bg-surface"
                     />
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       disabled={byokSaving || !canManageOrg}
                       onClick={() => void saveByokConfig(true)}
-                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                      className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                     >
                       {byokSaving ? 'Saving…' : 'Save key'}
                     </button>
@@ -1052,7 +1074,7 @@ export function OrgSettingsModal({
                             setByokSaving(false);
                           }
                         }}
-                        className="pressable px-3 py-1.5 rounded-lg border border-line text-critical hover:bg-critical/10 disabled:opacity-40"
+                        className="pressable px-3.5 py-2 rounded-lg border border-line text-critical hover:bg-critical/10 disabled:opacity-40"
                       >
                         Remove key
                       </button>
@@ -1065,7 +1087,7 @@ export function OrgSettingsModal({
           </div>
 
           {/* Clean Footer */}
-          <div className="px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">
+          <div className="px-4 sm:px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">
             <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
               Cancel
             </Dialog.Close>

@@ -19,6 +19,7 @@ interface SelectFieldProps {
   className?: string;
   align?: 'start' | 'end';
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export function SelectField({
@@ -29,6 +30,7 @@ export function SelectField({
   className,
   align = 'start',
   ariaLabel,
+  disabled = false,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -38,9 +40,10 @@ export function SelectField({
       <Popover.Trigger asChild>
         <button
           type="button"
+          disabled={disabled}
           aria-label={ariaLabel}
           className={cn(
-            'pressable inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-line bg-canvas text-xs text-ink hover:border-ink/30 focus-visible:outline-accent',
+            'pressable inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-line bg-canvas text-xs text-ink hover:border-ink/30 focus-visible:outline-accent disabled:opacity-60 disabled:pointer-events-none',
             className,
           )}
         >
@@ -74,7 +77,7 @@ export function SelectField({
                   setOpen(false);
                 }}
                 className={cn(
-                  'pressable w-full flex items-center justify-between gap-3 px-2.5 py-2.5 rounded-lg text-left transition-colors',
+                  'pressable w-full flex items-center justify-between gap-3 px-2.5 py-2.5 rounded-lg text-left',
                   active ? 'bg-subtle text-ink font-medium' : 'text-ink-2 hover:bg-subtle hover:text-ink',
                 )}
               >
