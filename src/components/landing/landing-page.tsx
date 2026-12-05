@@ -48,7 +48,7 @@ const PAD_BOTTOM = 28;
 const MIN_VAL = -10000;
 const MAX_VAL = 40000;
 
-// Natural, asymmetric paper-plane glide (scales cleanly across 36px mobile rail & 120px desktop corridor)
+// Natural, asymmetric paper-plane glide (120px desktop corridor between 2 columns)
 function buildFlightPath(w: number, h: number): string {
   const x = (ratio: number) => (ratio * w).toFixed(1);
   const y = (ratio: number) => (ratio * h).toFixed(1);
@@ -57,6 +57,44 @@ function buildFlightPath(w: number, h: number): string {
     `C ${x(0.283)} ${y(0.14)}, ${x(0.183)} ${y(0.24)}, ${x(0.317)} ${y(0.38)} ` +
     `C ${x(0.467)} ${y(0.52)}, ${x(0.8)} ${y(0.58)}, ${x(0.733)} ${y(0.74)} ` +
     `C ${x(0.683)} ${y(0.86)}, ${x(0.517)} ${y(0.93)}, ${x(0.467)} ${y(0.99)}`
+  );
+}
+
+// Graceful centered horizontal curved glide between Hero and Stage 1 on mobile
+function buildMobileSweepPath(w: number, h: number): string {
+  const x = (ratio: number) => (ratio * w).toFixed(1);
+  const y = (ratio: number) => (ratio * h).toFixed(1);
+  return `M ${x(0.07)} ${y(0.66)} C ${x(0.31)} ${y(0.12)}, ${x(0.67)} ${y(0.12)}, ${x(0.91)} ${y(0.74)}`;
+}
+
+function OrigamiPlaneGlyph({ className }: { className: string }) {
+  return (
+    <svg viewBox="-22 -22 44 44" className={className}>
+      <path
+        d="M 19 0 L -15 -12 L -7 -1.2 Z"
+        fill="var(--bg-surface)"
+        stroke="var(--text-primary)"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 19 0 L -7 1.2 L -15 12 Z"
+        fill="var(--bg-subtle)"
+        stroke="var(--text-primary)"
+        strokeWidth="1.35"
+        strokeLinejoin="round"
+      />
+      <path d="M 19 0 L -9 0 L -6.5 5.2 Z" fill="var(--text-primary)" fillOpacity="0.16" />
+      <path d="M 19 0 L -7 -1.2 L -9.5 0 L -7 1.2 Z" fill="var(--text-primary)" fillOpacity="0.32" />
+    </svg>
+  );
+}
+
+function OrigamiShadowGlyph({ className }: { className: string }) {
+  return (
+    <svg viewBox="-22 -22 44 44" className={className}>
+      <path d="M 19 0 L -15 -12 L -7 0 L -15 12 Z" fill="var(--text-primary)" />
+    </svg>
   );
 }
 
@@ -105,6 +143,13 @@ export function LandingPage() {
   const planeRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<HTMLDivElement>(null);
   const [corridorSize, setCorridorSize] = useState({ w: 120, h: 1400 });
+
+  const mobileCorridorRef = useRef<HTMLDivElement>(null);
+  const mobilePathRef = useRef<SVGPathElement>(null);
+  const mobilePlaneRef = useRef<HTMLDivElement>(null);
+  const mobileShadowRef = useRef<HTMLDivElement>(null);
+  const [mobileCorridorSize, setMobileCorridorSize] = useState({ w: 320, h: 68 });
+
   const [visibleStages, setVisibleStages] = useState<Record<number, boolean>>({ 0: true });
   const stageRefs = useRef<(HTMLElement | null)[]>([]);
 
@@ -129,14 +174,20 @@ export function LandingPage() {
     return () => obs.disconnect();
   }, []);
 
-  // Measure flight corridor size so SVG path stays 1:1 CSS pixels on both mobile & desktop
+  // Measure visible flight corridor size so SVG path stays 1:1 CSS pixels
   useEffect(() => {
     function measure() {
-      const rect = corridorRef.current?.getBoundingClientRect();
-      if (rect && rect.width > 10 && rect.height > 200) {
-        const w = Math.round(rect.width);
-        const h = Math.round(rect.height);
+      const desktopRect = corridorRef.current?.getBoundingClientRect();
+      if (desktopRect && desktopRect.width > 10 && desktopRect.height > 200) {
+        const w = Math.round(desktopRect.width);
+        const h = Math.round(desktopRect.height);
         setCorridorSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+      const mobileRect = mobileCorridorRef.current?.getBoundingClientRect();
+      if (mobileRect && mobileRect.width > 60 && mobileRect.height > 20) {
+        const w = Math.round(mobileRect.width);
+        const h = Math.round(mobileRect.height);
+        setMobileCorridorSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
       }
     }
     measure();
@@ -155,8 +206,13 @@ export function LandingPage() {
       return t * t * (3 - 2 * t);
     };
 
-    function updatePlane(p: number) {
-      const path = pathRef.current;
+    function applyPlanePose(
+      path: SVGPathElement | null,
+      planeEl: HTMLDivElement | null,
+      shadowEl: HTMLDivElement | null,
+      p: number,
+      opts: { fadeIn: boolean; shadowDx: number; shadowDy: number; exitDipDeg: number },
+    ) {
       if (!path) return;
       const totalLen = path.getTotalLength();
       const dist = p * totalLen;
@@ -168,26 +224,56 @@ export function LandingPage() {
       path.style.strokeDasharray = `${totalLen}`;
       path.style.strokeDashoffset = `${Math.max(0, totalLen * (1 - p))}`;
 
-      const enterT = smoothstep(0.0, 0.06, p);
+      const enterT = opts.fadeIn ? smoothstep(0.0, 0.06, p) : 1;
       const exitT = 1 - smoothstep(0.9, 0.99, p);
       const vis = enterT * exitT;
-      const airBuoyancy = Math.sin(p * Math.PI * 6) * 0.035;
-      const scale = 0.72 + 0.28 * vis + airBuoyancy * vis;
-      const renderedAngle = angle + (1 - exitT) * -10;
+      const airBuoyancy = Math.sin(p * Math.PI * (opts.fadeIn ? 6 : 2)) * 0.035;
+      const scale = (opts.fadeIn ? 0.72 + 0.28 * vis : 0.84 + 0.16 * vis) + airBuoyancy * vis;
+      const renderedAngle = angle + (1 - exitT) * opts.exitDipDeg;
 
-      if (planeRef.current) {
-        planeRef.current.style.opacity = vis.toFixed(3);
-        planeRef.current.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      if (planeEl) {
+        planeEl.style.opacity = vis.toFixed(3);
+        planeEl.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
       }
-      if (shadowRef.current) {
-        shadowRef.current.style.opacity = (vis * 0.16).toFixed(3);
-        shadowRef.current.style.transform = `translate3d(${(pt.x + 8).toFixed(1)}px, ${(pt.y + 14).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(scale * 0.88).toFixed(3)})`;
+      if (shadowEl) {
+        shadowEl.style.opacity = (vis * 0.16).toFixed(3);
+        shadowEl.style.transform = `translate3d(${(pt.x + opts.shadowDx).toFixed(1)}px, ${(pt.y + opts.shadowDy).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(scale * 0.88).toFixed(3)})`;
+      }
+    }
+
+    function updateActivePlane(p: number) {
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+      if (isDesktop) {
+        applyPlanePose(pathRef.current, planeRef.current, shadowRef.current, p, {
+          fadeIn: true,
+          shadowDx: 8,
+          shadowDy: 14,
+          exitDipDeg: -10,
+        });
+      } else {
+        applyPlanePose(mobilePathRef.current, mobilePlaneRef.current, mobileShadowRef.current, p, {
+          fadeIn: false,
+          shadowDx: 4,
+          shadowDy: 11,
+          exitDipDeg: 8,
+        });
       }
     }
 
     if (reduced) {
       setVisibleStages({ 0: true, 1: true, 2: true, 3: true });
-      updatePlane(1);
+      applyPlanePose(pathRef.current, planeRef.current, shadowRef.current, 1, {
+        fadeIn: true,
+        shadowDx: 8,
+        shadowDy: 14,
+        exitDipDeg: -10,
+      });
+      applyPlanePose(mobilePathRef.current, mobilePlaneRef.current, mobileShadowRef.current, 0.78, {
+        fadeIn: false,
+        shadowDx: 4,
+        shadowDy: 11,
+        exitDipDeg: 0,
+      });
       return;
     }
 
@@ -196,6 +282,18 @@ export function LandingPage() {
     let rafId = 0;
 
     function computeTarget() {
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
+      if (!isDesktop) {
+        const mobileEl = mobileCorridorRef.current;
+        if (!mobileEl) return;
+        const rect = mobileEl.getBoundingClientRect();
+        const elDocTop = rect.top + window.scrollY;
+        const maxScroll = Math.max(200, elDocTop - 60);
+        const raw = 0.16 + 0.84 * (window.scrollY / maxScroll);
+        target = Math.max(0, Math.min(1, raw));
+        return;
+      }
+
       const el = trackRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
@@ -215,7 +313,7 @@ export function LandingPage() {
       if (done) {
         current = target;
       }
-      updatePlane(current);
+      updateActivePlane(current);
       if (!done) {
         rafId = requestAnimationFrame(tick);
       }
@@ -230,7 +328,7 @@ export function LandingPage() {
 
     computeTarget();
     current = target;
-    updatePlane(current);
+    updateActivePlane(current);
 
     window.addEventListener('scroll', onViewportChange, { passive: true });
     window.addEventListener('resize', onViewportChange, { passive: true });
@@ -240,7 +338,7 @@ export function LandingPage() {
       window.removeEventListener('resize', onViewportChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [corridorSize]);
+  }, [corridorSize, mobileCorridorSize]);
 
   // Smooth SVG curve morphing on Stage 2 toggle
   useEffect(() => {
@@ -287,6 +385,7 @@ export function LandingPage() {
   const s3Visible = Boolean(visibleStages[2]);
   const s4Visible = Boolean(visibleStages[3]);
   const flightPathD = buildFlightPath(corridorSize.w, corridorSize.h);
+  const mobileFlightPathD = buildMobileSweepPath(mobileCorridorSize.w, mobileCorridorSize.h);
 
   const cardSurfaceClass =
     'rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_28px_rgba(0,0,0,0.04)] overflow-hidden';
@@ -326,7 +425,7 @@ export function LandingPage() {
 
       <main className="flex-1">
         {/* Centered Editorial Hero */}
-        <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 pt-12 pb-10 sm:pt-20 sm:pb-14 text-center space-y-6">
+        <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 pt-12 pb-3 sm:pt-20 md:pb-14 text-center space-y-6">
           <h1
             className="animate-fade-up font-serif text-4xl sm:text-[3.25rem] font-normal tracking-[-0.025em] text-ink leading-[1.08]"
             style={{ animationDelay: '0ms' }}
@@ -367,22 +466,74 @@ export function LandingPage() {
             <span aria-hidden="true">·</span>
             <span>15+ currencies</span>
           </div>
+          {/* Mobile-Only Centered Curved Flight Glide (Hero -> Stage 1) */}
+          <div
+            ref={mobileCorridorRef}
+            aria-hidden="true"
+            className="md:hidden pointer-events-none relative w-full max-w-[330px] mx-auto h-[68px] pt-1"
+          >
+            <svg
+              viewBox={`0 0 ${mobileCorridorSize.w} ${mobileCorridorSize.h}`}
+              width={mobileCorridorSize.w}
+              height={mobileCorridorSize.h}
+              className="w-full h-full overflow-visible"
+            >
+              <defs>
+                <mask id="cpTrailRevealMobile">
+                  <path
+                    ref={mobilePathRef}
+                    d={mobileFlightPathD}
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={Math.ceil(mobileCorridorSize.w * 1.35)}
+                    strokeDashoffset={Math.ceil(mobileCorridorSize.w * 1.35)}
+                  />
+                </mask>
+              </defs>
+              <path
+                d={mobileFlightPathD}
+                fill="none"
+                stroke="var(--text-muted)"
+                strokeOpacity="0.34"
+                strokeWidth="1.4"
+                strokeDasharray="4 6"
+                strokeLinecap="round"
+                mask="url(#cpTrailRevealMobile)"
+              />
+            </svg>
+            <div
+              ref={mobileShadowRef}
+              style={{ left: 0, top: 0, opacity: 0 }}
+              className="absolute will-change-transform"
+            >
+              <OrigamiShadowGlyph className="w-[30px] h-[30px] overflow-visible" />
+            </div>
+            <div
+              ref={mobilePlaneRef}
+              style={{ left: 0, top: 0, opacity: 0 }}
+              className="absolute will-change-transform"
+            >
+              <OrigamiPlaneGlyph className="w-[30px] h-[30px] overflow-visible" />
+            </div>
+          </div>
         </section>
 
         {/* Full-width hairline divider */}
         <div className="border-t border-line" />
 
-        {/* Paper-Plane Flight Corridor (left rail on mobile, center column on md+) + 4 Milestones */}
+        {/* Paper-Plane Center Flight Corridor (md+) + 4 Symmetric Stages */}
         <div
           id="how-it-works"
           ref={trackRef}
-          className="scroll-mt-16 relative w-full max-w-5xl mx-auto pl-12 pr-4 sm:pr-8 md:px-8 pt-10 pb-16 sm:pt-14 sm:pb-24"
+          className="scroll-mt-16 relative w-full max-w-5xl mx-auto px-5 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-24"
         >
-          {/* S-Curve Flight Path & Origami Paper Plane (1:1 CSS px) */}
+          {/* S-Curve Flight Path & Origami Paper Plane (desktop center corridor, 1:1 CSS px) */}
           <div
             ref={corridorRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-6 left-1 md:inset-y-8 md:left-1/2 md:-translate-x-1/2 w-[32px] md:w-[120px] z-10"
+            className="pointer-events-none hidden md:block absolute inset-y-8 left-1/2 -translate-x-1/2 w-[120px] z-10"
           >
             <svg
               viewBox={`0 0 ${corridorSize.w} ${corridorSize.h}`}
@@ -392,7 +543,7 @@ export function LandingPage() {
             >
               <defs>
                 {/* Mask reveals the airy dashed trail ONLY behind the paper plane's tail */}
-                <mask id="cpTrailReveal">
+                <mask id="cpTrailRevealDesktop">
                   <path
                     ref={pathRef}
                     d={flightPathD}
@@ -415,7 +566,7 @@ export function LandingPage() {
                 strokeWidth="1.4"
                 strokeDasharray="4 6"
                 strokeLinecap="round"
-                mask="url(#cpTrailReveal)"
+                mask="url(#cpTrailRevealDesktop)"
               />
             </svg>
 
@@ -429,9 +580,7 @@ export function LandingPage() {
               }}
               className="absolute will-change-transform"
             >
-              <svg viewBox="-22 -22 44 44" className="w-[26px] h-[26px] md:w-[42px] md:h-[42px] overflow-visible">
-                <path d="M 19 0 L -15 -12 L -7 0 L -15 12 Z" fill="var(--text-primary)" />
-              </svg>
+              <OrigamiShadowGlyph className="w-[42px] h-[42px] overflow-visible" />
             </div>
 
             {/* Sleek Aerodynamic Origami Paper Plane (GPU transform-only) */}
@@ -444,38 +593,7 @@ export function LandingPage() {
               }}
               className="absolute will-change-transform"
             >
-              <svg
-                viewBox="-22 -22 44 44"
-                className="w-[26px] h-[26px] md:w-[42px] md:h-[42px] overflow-visible"
-              >
-                {/* Upper swept wing */}
-                <path
-                  d="M 19 0 L -15 -12 L -7 -1.2 Z"
-                  fill="var(--bg-surface)"
-                  stroke="var(--text-primary)"
-                  strokeWidth="1.35"
-                  strokeLinejoin="round"
-                />
-                {/* Lower swept wing */}
-                <path
-                  d="M 19 0 L -7 1.2 L -15 12 Z"
-                  fill="var(--bg-subtle)"
-                  stroke="var(--text-primary)"
-                  strokeWidth="1.35"
-                  strokeLinejoin="round"
-                />
-                {/* Inner folded keel (3D origami depth) */}
-                <path
-                  d="M 19 0 L -9 0 L -6.5 5.2 Z"
-                  fill="var(--text-primary)"
-                  fillOpacity="0.16"
-                />
-                <path
-                  d="M 19 0 L -7 -1.2 L -9.5 0 L -7 1.2 Z"
-                  fill="var(--text-primary)"
-                  fillOpacity="0.32"
-                />
-              </svg>
+              <OrigamiPlaneGlyph className="w-[42px] h-[42px] overflow-visible" />
             </div>
           </div>
 
