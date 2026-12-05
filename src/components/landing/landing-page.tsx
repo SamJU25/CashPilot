@@ -353,9 +353,6 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Full-width hairline divider */}
-        <div className="border-t border-line" />
-
         {/* Paper-Plane Center Flight Corridor (md+) + 4 Symmetric Stages */}
         <div
           id="how-it-works"
@@ -899,7 +896,7 @@ export function LandingPage() {
         </div>
 
         {/* Clean Editorial Plans */}
-        <div id="pricing" className="scroll-mt-16 border-t border-line">
+        <div id="pricing" className="scroll-mt-16">
           <section className="w-full max-w-4xl mx-auto px-5 sm:px-8 py-14 sm:py-16 space-y-8">
             <div className="text-center space-y-2">
               <div className="text-xs font-medium text-muted">Plans</div>
@@ -963,7 +960,7 @@ export function LandingPage() {
         </div>
 
         {/* Clean Editorial FAQ */}
-        <div id="faq" className="scroll-mt-16 border-t border-line">
+        <div id="faq" className="scroll-mt-16">
           <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-16 space-y-8">
             <div className="text-center space-y-2">
               <div className="text-xs font-medium text-muted">Questions</div>
@@ -1009,7 +1006,7 @@ export function LandingPage() {
         </div>
 
         {/* Clean Final CTA */}
-        <div className="border-t border-line">
+        <div>
           <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-16 text-center space-y-5">
             <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
               Start with a statement or sample data.
