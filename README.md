@@ -1,23 +1,15 @@
-# CashPilot
-
-Cash flow planning for small businesses — upload bank statements without sharing bank passwords, catch cash dips weeks early, and track bills and unpaid invoices in one place.
-
-**Live:** [cashpilot.dpdns.org](https://cashpilot.dpdns.org) &nbsp;|&nbsp; **Free tool:** [Loan APR Checker](https://cashpilot.dpdns.org/apr-checker)
-
-<p align="center">
-  <img src="docs/preview-hero.png" alt="CashPilot landing hero" width="100%" />
-</p>
-
-<table>
-  <tr>
-    <td width="68%" valign="top">
-      <img src="docs/preview-stages.png" alt="Statement import and 13-week forecast preview on desktop" width="100%" />
-    </td>
-    <td width="32%" valign="top">
-      <img src="docs/preview-mobile.png" alt="Mobile view of statement review and forecast chart" width="100%" />
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/logo.svg" alt="CashPilot logo" width="64" height="64" />
+  <h1>CashPilot</h1>
+  <p>Cash flow planning for small businesses — upload bank statements without sharing bank passwords, catch cash dips weeks early, and track bills and invoices in one place.</p>
+  <p>
+    <a href="https://cashpilot.dpdns.org"><strong>cashpilot.dpdns.org</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://cashpilot.dpdns.org/apr-checker">Loan APR Checker</a>
+    &nbsp;·&nbsp;
+    <a href="https://cashpilot.dpdns.org/signup">Create Workspace</a>
+  </p>
+</div>
 
 ---
 
@@ -35,9 +27,9 @@ Cash flow planning for small businesses — upload bank statements without shari
 
 ## Architecture
 
-This repository holds the public **Next.js 15** frontend. The FastAPI API, statement parsers, forecast math, auth, and billing live in the companion `CashPilot-api` repository.
+This repository holds the public **Next.js 15** frontend. The FastAPI backend, statement parsers, forecast math, auth, and billing live in `CashPilot-api`.
 
-All browser requests go same-origin to `/api/*` (`next.config.mjs` rewrites to `BACKEND_URL`), keeping `HttpOnly` cookies and CSRF tokens strictly same-origin. Charts and forecast figures are rendered directly from server responses, and chat-proposed bills, invoices, or category changes always wait for confirmation before saving.
+All browser requests go same-origin to `/api/*` (`next.config.mjs` rewrites to `BACKEND_URL`), keeping `HttpOnly` cookies and CSRF tokens strictly same-origin. Charts and forecast figures render directly from server responses, and chat-proposed bills, invoices, or category changes wait for confirmation before saving.
 
 ```text
 Next.js 15 UI  ──▶  /api/* rewrite (next.config.mjs)  ──▶  CashPilot API (FastAPI)
