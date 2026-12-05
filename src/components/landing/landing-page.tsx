@@ -1261,7 +1261,7 @@ export function LandingPage() {
                       data-open={isOpen ? 'true' : 'false'}
                     >
                       <div className="cp-collapse-inner">
-                        <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed max-w-[62ch]">
+                        <div className="px-5 sm:px-6 pr-12 sm:pr-14 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed text-pretty">
                           {item.a}
                         </div>
                       </div>
