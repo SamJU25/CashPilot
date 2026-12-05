@@ -1,52 +1,69 @@
 # CashPilot
 
-CashPilot is a cash flow planning app for small businesses, live at [cashpilot.dpdns.org](https://cashpilot.dpdns.org).
+Cash flow planning for small businesses — upload bank statements without sharing bank passwords, catch cash dips weeks early, and track bills and unpaid invoices in one place.
 
-Instead of connecting a live bank login, you upload CSV or digital PDF bank statements. CashPilot checks running balances, skips duplicate imports, pairs transfers between your own accounts, and builds a 4 to 26-week forecast alongside your upcoming bills and unpaid invoices.
+**Live:** [cashpilot.dpdns.org](https://cashpilot.dpdns.org) &nbsp;|&nbsp; **Free tool:** [Loan APR Checker](https://cashpilot.dpdns.org/apr-checker)
 
-This repository contains the Next.js web application. The FastAPI backend, database models, statement parsers, forecast engine, and billing live in the companion `CashPilot-api` repository.
+<p align="center">
+  <img src="docs/preview-hero.png" alt="CashPilot landing hero" width="100%" />
+</p>
 
-## What CashPilot does
+<table>
+  <tr>
+    <td width="68%" valign="top">
+      <img src="docs/preview-stages.png" alt="Statement import and 13-week forecast preview on desktop" width="100%" />
+    </td>
+    <td width="32%" valign="top">
+      <img src="docs/preview-mobile.png" alt="Mobile view of statement review and forecast chart" width="100%" />
+    </td>
+  </tr>
+</table>
 
-### Statement import and ledger review
-You can upload CSV or text-based PDF bank statements, preview parsed rows against the opening and closing balances, and confirm before writing anything to the ledger. Transfers between two connected accounts in the same workspace are paired and excluded from revenue and spending totals. Filtered transactions can be exported to CSV.
+---
 
-### 4 to 26-week cash flow forecast
-Every balance point and dip warning is calculated on the server from your ledger, scheduled bills, and open invoices. You can set a safety buffer, adjust the forecast window, and toggle pending items on and off to see how collecting a late invoice or delaying an expense changes your lowest cash balance.
+## What it does
 
-### Bills, invoices, and loan APR check
-CashPilot tracks recurring payables (including patterns spotted in past transactions) and overdue customer receivables. A public loan rate calculator at `/apr-checker` converts lump-sum repayments or factor rates into a real annualized percentage rate without requiring an account.
+| Area | How it helps |
+| --- | --- |
+| **CSV & PDF Statement Import** | Checks running balances against opening/closing totals, skips duplicates, and pairs internal transfers between your own accounts before saving. |
+| **4 to 26-Week Cash Forecast** | Computes weekly cash curves on the server using ledger balances, scheduled bills, and open invoices. Toggle pending items in one click to test scenarios. |
+| **Bills & Overdue Invoices** | Spots recurring charges from past statements, tracks upcoming due dates, and monitors unpaid customer receivables. |
+| **Loan & MCA APR Checker** | Standalone calculator at `/apr-checker` that converts lump-sum payback offers or factor rates into a true annual percentage rate. |
+| **Assistant & Bring Your Own Key** | Free plan includes quick built-in answers (no AI charge). Pro (`$9/mo`) adds the full AI assistant (`3M` monthly tokens) plus optional `$3` non-expiring `+2M` packs, or connect your own OpenAI, OpenRouter, Gemini, DeepSeek, Z.ai, or Groq key. |
 
-### Assistant and plans
-The Free tier covers statement imports, forecasting, bills and invoices, `/apr-checker`, and quick built-in answers. Pro (`$9/mo`) adds the full AI assistant (`3M` tokens per month), with optional `$3` packs for `2M` extra tokens that do not expire. Teams on Free can also connect their own OpenRouter, OpenAI, Google Gemini, DeepSeek, Z.ai, or Groq key in Workspace Settings.
+---
 
-When the assistant drafts a new bill, invoice, or category update, it renders a confirmation card and waits for a click before changing workspace data.
+## Architecture
 
-## How the frontend connects to the backend
+This repository holds the public **Next.js 15** frontend. The FastAPI API, statement parsers, forecast math, auth, and billing live in the companion `CashPilot-api` repository.
 
-All requests from the browser go to `/api/*` on the same origin. `next.config.mjs` rewrites `/api/:path*` to `BACKEND_URL` (with `proxyTimeout: 120000`), so `HttpOnly` session cookies and CSRF protection stay same-origin without exposing API credentials to client-side JavaScript.
+All browser requests go same-origin to `/api/*` (`next.config.mjs` rewrites to `BACKEND_URL`), keeping `HttpOnly` cookies and CSRF tokens strictly same-origin. Charts and forecast figures are rendered directly from server responses, and chat-proposed bills, invoices, or category changes always wait for confirmation before saving.
 
-Main routes in `src/app`:
-- `/` renders the public landing page when signed out and the main workspace (`Cash Flow`, `Transactions`, `Bills`, `Accounts`, Settings, and Assistant) when signed in.
-- `/apr-checker` provides the standalone loan and factor-rate APR calculator.
-- `/login`, `/signup`, `/forgot-password`, `/reset-password`, and `/verify-email` handle email/password and optional Google OAuth flows.
-- `/admin` handles internal admin usage and account management.
+```text
+Next.js 15 UI  ──▶  /api/* rewrite (next.config.mjs)  ──▶  CashPilot API (FastAPI)
+```
 
-## Stack
+<details>
+<summary><strong>Pages &amp; Tech Stack</strong></summary>
 
-- Next.js 15 (App Router) and React 19
-- TypeScript
-- Tailwind CSS
-- Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-popover`)
-- Recharts, Lucide React, and Sonner
+### Key Routes (`src/app`)
+- `/` — Landing page (signed out) or main workspace: `Cash Flow`, `Transactions`, `Bills`, `Accounts`, Settings, and Assistant (signed in)
+- `/apr-checker` — Public loan & factor-rate APR calculator
+- `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/verify-email` — Auth & Google OAuth
+- `/admin` — Internal admin metrics and plan controls
 
-## Running locally
+### Stack
+- Next.js 15 (App Router) · React 19 · TypeScript
+- Tailwind CSS · Radix UI (`dialog`, `popover`)
+- Recharts · Lucide React · Sonner
 
-### Prerequisites
-- Node.js 20 or newer
-- A running CashPilot backend instance (defaults to `http://127.0.0.1:8000`)
+</details>
 
-### Setup
+---
+
+## Run Locally
+
+Needs **Node.js 20+** and a running `CashPilot-api` server (defaults to `http://127.0.0.1:8000`).
 
 ```bash
 cp .env.example .env.local
@@ -54,11 +71,11 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000`. Adjust `BACKEND_URL` and `NEXT_PUBLIC_APP_URL` in `.env.local` if your API runs elsewhere.
+Open [http://localhost:3000](http://localhost:3000).
 
-### Scripts
-
-- `npm run dev` starts the development server on port `3000`.
-- `npm run type-check` runs `tsc --noEmit`.
-- `npm run lint` runs Next.js ESLint checks.
-- `npm run build` builds the production bundle.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start local dev server on port `3000` |
+| `npm run type-check` | Run TypeScript check (`tsc --noEmit`) |
+| `npm run lint` | Run ESLint checks |
+| `npm run build` | Build production bundle |
