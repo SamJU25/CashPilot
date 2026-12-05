@@ -301,22 +301,16 @@ export function LandingPage() {
             <span className="text-sm font-semibold text-ink">CashPilot</span>
           </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-3 text-xs shrink-0">
-            <a
-              href="#pricing"
-              className="pressable inline-flex items-center px-2.5 py-2 rounded-lg text-ink-2 hover:text-ink font-medium whitespace-nowrap"
-            >
-              Plans
-            </a>
+          <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
             <Link
               href="/login"
-              className="pressable inline-flex items-center px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+              className="pressable inline-flex items-center px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="pressable inline-flex items-center px-3 sm:px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
+              className="pressable inline-flex items-center px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
             >
               Get started
             </Link>
