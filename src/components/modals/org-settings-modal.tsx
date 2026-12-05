@@ -513,11 +513,12 @@ export function OrgSettingsModal({
                   const topupBal = billing?.topup_token_balance ?? org.topup_token_balance ?? 0;
                   const proPrice = billing?.pro_price_usd ?? 9;
                   const proDefaultLimit = billing?.pro_default_token_limit ?? 3_000_000;
+                  const proMillions =
+                    proDefaultLimit % 1_000_000 === 0
+                      ? `${proDefaultLimit / 1_000_000}M`
+                      : proDefaultLimit.toLocaleString();
                   const dailyLimit = billing?.daily_request_limit ?? org.daily_request_limit ?? 200;
                   const dailyUsed = billing?.daily_requests_used ?? 0;
-                  const dailyRemaining =
-                    billing?.daily_requests_remaining ?? Math.max(0, dailyLimit - dailyUsed);
-                  const rpmLimit = billing?.requests_per_minute_limit ?? 30;
                   const activeTz = timezone || org.timezone || 'UTC';
                   const dailyResetLabel = formatResetTimestamp(billing?.daily_reset_at, activeTz, 'time');
                   const monthlyResetLabel = formatResetTimestamp(billing?.monthly_reset_at, activeTz, 'date');
@@ -539,14 +540,14 @@ export function OrgSettingsModal({
                           </div>
                           <div className="text-[11px] text-muted">
                             {org.has_byok_key
-                              ? `Using custom ${org.byok_provider ?? 'AI'} key (••••${org.byok_key_last4 ?? '****'})`
+                              ? `Connected to your ${org.byok_provider ?? 'custom'} key (••••${org.byok_key_last4 ?? '****'})`
                               : tier === 'pro'
                                 ? monthlyExhausted
-                                  ? `Monthly ${limit.toLocaleString()} AI tokens used. Add a $${packPrice} (+${packMillions}) pack to keep chatting.`
-                                  : `${remaining.toLocaleString()} of ${limit.toLocaleString()} monthly AI tokens left`
+                                  ? `Monthly allowance reached — add a $${packPrice} (+${packMillions}) pack to keep chatting.`
+                                  : `${remaining.toLocaleString()} AI tokens remaining this month`
                                 : topupBal > 0
-                                  ? `Pay-As-You-Go active · ${topupBal.toLocaleString()} tokens left`
-                                  : `Quick assistant included. Upgrade to Pro ($${proPrice}/mo) for full AI.`}
+                                  ? `${topupBal.toLocaleString()} extra AI tokens remaining`
+                                  : 'Quick answers included. Upgrade to Pro for full AI.'}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -629,29 +630,23 @@ export function OrgSettingsModal({
 
                       <div className="pt-2 border-t border-line/70 space-y-1.5 text-[11px]">
                         {org.has_byok_key ? (
-                          <>
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Token allowance</span>
-                              <span className="font-medium text-ink">Unlimited (your API key)</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Rate limit</span>
-                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
-                            </div>
-                          </>
+                          <div className="flex items-center justify-between gap-2 text-muted">
+                            <span>AI usage</span>
+                            <span className="font-medium text-ink">Unlimited (your API key)</span>
+                          </div>
                         ) : tier === 'pro' ? (
                           <>
                             <div className="flex items-center justify-between gap-2 text-muted">
                               <span>
-                                Monthly tokens{monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}
+                                Monthly allowance{monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}
                               </span>
                               <span className="font-medium text-ink tabular-nums">
-                                {used.toLocaleString()} / {limit.toLocaleString()} used
+                                {used.toLocaleString()} / {limit.toLocaleString()}
                               </span>
                             </div>
                             {topupBal > 0 && (
                               <div className="flex items-center justify-between gap-2 text-muted">
-                                <span>Pay-as-you-go reserve (never expires)</span>
+                                <span>Extra tokens (never expire)</span>
                                 <span className="font-medium text-ink tabular-nums">
                                   {topupBal.toLocaleString()} left
                                 </span>
@@ -659,42 +654,41 @@ export function OrgSettingsModal({
                             )}
                             <div className="flex items-center justify-between gap-2 text-muted">
                               <span>
-                                Daily AI cap{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
+                                Daily chats{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
                               </span>
                               <span className="font-medium text-ink tabular-nums">
-                                {dailyUsed} / {dailyLimit} today ({dailyRemaining} left)
+                                {dailyUsed} / {dailyLimit} today
+                              </span>
+                            </div>
+                          </>
+                        ) : topupBal > 0 ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-muted">
+                              <span>Extra tokens (never expire)</span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {topupBal.toLocaleString()} left
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Burst rate limit</span>
-                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
+                              <span>
+                                Daily chats{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
+                              </span>
+                              <span className="font-medium text-ink tabular-nums">
+                                {dailyUsed} / {dailyLimit} today
+                              </span>
                             </div>
                           </>
                         ) : (
                           <>
                             <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Managed AI tokens</span>
-                              <span className="font-medium text-ink tabular-nums">
-                                {topupBal > 0
-                                  ? `${topupBal.toLocaleString()} PAYG left`
-                                  : `0 (Pro: ${proDefaultLimit.toLocaleString()}/mo)`}
-                              </span>
+                              <span>AI usage</span>
+                              <span className="font-medium text-ink">Quick mode included</span>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>
-                                {topupBal > 0
-                                  ? `Daily AI cap${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`
-                                  : 'Quick assistant'}
-                              </span>
+                              <span>With Pro (${proPrice}/mo)</span>
                               <span className="font-medium text-ink tabular-nums">
-                                {topupBal > 0
-                                  ? `${dailyUsed} / ${dailyLimit} today`
-                                  : `Unlimited · Pro adds ${dailyLimit}/day full AI`}
+                                {proMillions} tokens/mo · {dailyLimit} chats/day
                               </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Rate limit</span>
-                              <span className="font-medium text-ink tabular-nums">{rpmLimit} requests/min</span>
                             </div>
                           </>
                         )}
