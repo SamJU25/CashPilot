@@ -1375,9 +1375,9 @@ export function LandingPage() {
             </div>
           </div>
 
-          <div className="pt-6 border-t border-line flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-            <span>© {new Date().getFullYear()} CashPilot. All rights reserved.</span>
-            <div className="flex items-center gap-4">
+          <div className="pt-6 border-t border-line flex flex-wrap items-center justify-between gap-3 sm:grid sm:grid-cols-12 sm:gap-8 text-xs text-muted">
+            <span className="sm:col-span-9">© {new Date().getFullYear()} CashPilot. All rights reserved.</span>
+            <div className="sm:col-span-3 flex items-center gap-4">
               <Link href="/privacy" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                 Privacy
               </Link>
