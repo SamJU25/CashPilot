@@ -30,6 +30,22 @@ export default function SignupPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
+    const cleanName = fullName.trim();
+    const cleanOrg = orgName.trim();
+    const cleanEmail = email.trim();
+    if (!cleanName) {
+      toast.error('Please enter your name');
+      return;
+    }
+    if (!cleanOrg) {
+      toast.error('Please enter your company name');
+      return;
+    }
+    if (!cleanEmail) {
+      toast.error('Please enter your work email');
+      return;
+    }
     if (password.length < 8) {
       toast.error('Password must be at least 8 characters');
       return;
@@ -41,11 +57,11 @@ export default function SignupPage() {
     setSubmitting(true);
     try {
       await api.signup({
-        full_name: fullName.trim(),
-        org_name: orgName.trim(),
+        full_name: cleanName,
+        org_name: cleanOrg,
         base_currency: currency,
         timezone: detectBrowserTimezone(),
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
       toast.success('Workspace created');
@@ -58,10 +74,10 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] flex items-center justify-center px-6 py-16 bg-canvas">
+    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] bg-canvas">
       <Link
         href="/"
-        className="absolute top-5 left-5 sm:top-7 sm:left-8 inline-flex items-center gap-1 text-xs text-muted hover:text-ink transition-colors"
+        className="pressable absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
       >
         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         Back
@@ -70,7 +86,7 @@ export default function SignupPage() {
       <div className="w-full max-w-sm space-y-7">
         <Link href="/" className="inline-flex items-center gap-2">
           <BrandMark />
-          <span className="text-sm font-semibold tracking-tight">CashPilot</span>
+          <span className="text-sm font-semibold">CashPilot</span>
         </Link>
 
         <div className="space-y-1.5">
@@ -146,7 +162,7 @@ export default function SignupPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="signup-password" className="block text-muted">
-              Password (8+ characters)
+              Password (min 8 characters)
             </label>
             <PasswordInput
               id="signup-password"
@@ -192,11 +208,11 @@ export default function SignupPage() {
 
           <p className="text-[11px] text-muted text-center leading-relaxed">
             By creating an account, you agree to the{' '}
-            <Link href="/terms" className="text-ink hover:underline">
+            <Link href="/terms" className="text-ink hover:underline py-0.5 inline-block">
               Terms
             </Link>{' '}
             and{' '}
-            <Link href="/privacy" className="text-ink hover:underline">
+            <Link href="/privacy" className="text-ink hover:underline py-0.5 inline-block">
               Privacy Policy
             </Link>
             .
@@ -205,7 +221,7 @@ export default function SignupPage() {
 
         <p className="text-xs text-muted text-center">
           Already have an account?{' '}
-          <Link href="/login" className="text-ink font-medium hover:underline">
+          <Link href="/login" className="text-ink font-medium hover:underline py-1 inline-block">
             Sign in
           </Link>
         </p>

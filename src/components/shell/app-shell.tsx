@@ -51,6 +51,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   const [settingsFocus, setSettingsFocus] = useState<'general' | 'plan'>('general');
   const [aprOpen, setAprOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [importAccountId, setImportAccountId] = useState<string | undefined>(undefined);
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
 
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
@@ -644,7 +645,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 bills={bills}
                 invoices={invoices}
                 initialSub={billsSub}
-                onRefresh={() => void refreshAll()}
+                onRefresh={() => refreshAll()}
               />
             ) : (
               <AccountsView
@@ -652,8 +653,11 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 currency={org.base_currency}
                 accounts={accounts}
                 imports={imports}
-                onOpenImport={() => setImportOpen(true)}
-                onRefresh={() => void refreshAll()}
+                onOpenImport={(accId) => {
+                  setImportAccountId(accId);
+                  setImportOpen(true);
+                }}
+                onRefresh={() => refreshAll()}
               />
             )}
           </div>
@@ -679,10 +683,14 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
 
       <StatementImportModal
         open={importOpen}
-        onOpenChange={setImportOpen}
+        onOpenChange={(nextOpen) => {
+          setImportOpen(nextOpen);
+          if (!nextOpen) setImportAccountId(undefined);
+        }}
         orgId={org.id}
         currency={org.base_currency}
         accounts={accounts}
+        defaultAccountId={importAccountId}
         onImported={() => void refreshAll()}
       />
 

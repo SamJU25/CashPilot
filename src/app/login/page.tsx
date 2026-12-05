@@ -19,20 +19,30 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('expired') === '1') {
+    const expired = params.get('expired') === '1';
+    const oauthErr = params.get('oauth_error');
+    if (expired) {
       toast.error('Session expired. Please sign in again.');
     }
-    const oauthErr = params.get('oauth_error');
     if (oauthErr) {
       toast.error(oauthErr);
+    }
+    if (expired || oauthErr) {
+      window.history.replaceState({}, '', window.location.pathname);
     }
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      toast.error('Please enter your work email');
+      return;
+    }
     setSubmitting(true);
     try {
-      await api.login({ email: email.trim(), password });
+      await api.login({ email: cleanEmail, password });
       router.replace('/');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Sign in failed');
@@ -42,10 +52,10 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative min-h-[100dvh] flex items-center justify-center px-6 py-16 bg-canvas">
+    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] bg-canvas">
       <Link
         href="/"
-        className="absolute top-4 left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
+        className="pressable absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
       >
         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         Back
@@ -54,7 +64,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-7">
         <Link href="/" className="inline-flex items-center gap-2">
           <BrandMark />
-          <span className="text-sm font-semibold tracking-tight">CashPilot</span>
+          <span className="text-sm font-semibold">CashPilot</span>
         </Link>
 
         <div className="space-y-1.5">
@@ -89,7 +99,7 @@ export default function LoginPage() {
               <label htmlFor="login-password" className="text-muted">
                 Password
               </label>
-              <Link href="/forgot-password" className="text-accent hover:underline">
+              <Link href="/forgot-password" className="text-accent hover:underline py-1 inline-block">
                 Forgot password?
               </Link>
             </div>
@@ -121,7 +131,7 @@ export default function LoginPage() {
 
         <p className="text-xs text-muted text-center">
           New to CashPilot?{' '}
-          <Link href="/signup" className="text-ink font-medium hover:underline">
+          <Link href="/signup" className="text-ink font-medium hover:underline py-1 inline-block">
             Create an account
           </Link>
         </p>

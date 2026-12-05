@@ -51,6 +51,13 @@ function getOrgTodayIso(timezone?: string): string {
   return toLocalIsoDate();
 }
 
+function shiftIsoDays(baseIso: string, deltaDays: number): string {
+  const d = new Date(`${baseIso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return baseIso;
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
 interface BillsArViewProps {
   orgId: string;
   currency: string;
@@ -58,7 +65,7 @@ interface BillsArViewProps {
   bills: ScheduledBill[];
   invoices: CustomerInvoice[];
   initialSub?: 'ap' | 'ar';
-  onRefresh: () => void;
+  onRefresh: () => Promise<void> | void;
 }
 
 export function BillsArView({
@@ -103,14 +110,14 @@ export function BillsArView({
   const [bAmount, setBAmount] = useState('');
   const [bCategory, setBCategory] = useState('Payroll');
   const [bFreq, setBFreq] = useState<ScheduledBill['frequency']>('monthly');
-  const [bDate, setBDate] = useState(() => toLocalIsoDate(new Date(Date.now() + 7 * 86400_000)));
+  const [bDate, setBDate] = useState(() => shiftIsoDays(getOrgTodayIso(timezone), 7));
 
   // Add Invoice Form State
   const [iNum, setINum] = useState('');
   const [iCust, setICust] = useState('');
   const [iAmt, setIAmt] = useState('');
-  const [iIssued, setIIssued] = useState(() => toLocalIsoDate());
-  const [iDue, setIDue] = useState(() => toLocalIsoDate(new Date(Date.now() + 30 * 86400_000)));
+  const [iIssued, setIIssued] = useState(() => getOrgTodayIso(timezone));
+  const [iDue, setIDue] = useState(() => shiftIsoDays(getOrgTodayIso(timezone), 30));
 
   const suggested = bills.filter((b) => b.status === 'suggested');
   const activeBills = bills.filter((b) => b.status !== 'suggested');
@@ -121,7 +128,7 @@ export function BillsArView({
     setBAmount('');
     setBCategory('Payroll');
     setBFreq('monthly');
-    setBDate(toLocalIsoDate(new Date(Date.now() + 7 * 86400_000)));
+    setBDate(shiftIsoDays(getOrgTodayIso(timezone), 7));
     setBillDrawerOpen(true);
   }
 
@@ -138,33 +145,43 @@ export function BillsArView({
   async function handleSaveBill(e: React.FormEvent) {
     e.preventDefault();
     if (savingBill) return;
+    const cleanLabel = bLabel.trim();
+    const amtNum = Number(bAmount);
+    if (!cleanLabel) {
+      toast.error('Enter a bill label');
+      return;
+    }
+    if (!Number.isFinite(amtNum) || amtNum <= 0) {
+      toast.error('Enter a valid amount greater than 0');
+      return;
+    }
     setSavingBill(true);
     try {
       if (editingBillId) {
         await api.updateBill(orgId, editingBillId, {
-          label: bLabel.trim(),
+          label: cleanLabel,
           category: bCategory,
           amount: bAmount,
           frequency: bFreq,
           next_due_date: bDate,
         });
-        toast.success(`Updated ${bLabel.trim()}`);
+        toast.success(`Updated ${cleanLabel}`);
       } else {
         await api.createBill(orgId, {
           direction: 'outflow',
-          label: bLabel.trim(),
+          label: cleanLabel,
           category: bCategory,
           amount: bAmount,
           frequency: bFreq,
           next_due_date: bDate,
         });
-        toast.success(`Scheduled ${bLabel.trim()}`);
+        toast.success(`Scheduled ${cleanLabel}`);
       }
       setEditingBillId(null);
       setBLabel('');
       setBAmount('');
       setBillDrawerOpen(false);
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save bill');
     } finally {
@@ -177,7 +194,7 @@ export function BillsArView({
       try {
         await api.updateBill(orgId, b.id, { status: 'active' });
         toast.success(`Added ${b.label} to forecast`);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not update bill');
       }
@@ -185,11 +202,12 @@ export function BillsArView({
   }
 
   function openNewInvoiceModal() {
+    const todayIso = getOrgTodayIso(timezone);
     setINum('');
     setICust('');
     setIAmt('');
-    setIIssued(toLocalIsoDate());
-    setIDue(toLocalIsoDate(new Date(Date.now() + 30 * 86400_000)));
+    setIIssued(todayIso);
+    setIDue(shiftIsoDays(todayIso, 30));
     setInvDrawerOpen(true);
   }
 
@@ -199,7 +217,7 @@ export function BillsArView({
         await api.deleteBill(orgId, b.id);
         toast.success(`Removed ${b.label}`);
         setConfirmDeleteBillId(null);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not remove bill');
       }
@@ -209,6 +227,21 @@ export function BillsArView({
   async function handleAddInvoice(e: React.FormEvent) {
     e.preventDefault();
     if (savingInv) return;
+    const cleanNum = iNum.trim();
+    const cleanCust = iCust.trim();
+    const amtNum = Number(iAmt);
+    if (!cleanNum) {
+      toast.error('Enter an invoice number');
+      return;
+    }
+    if (!cleanCust) {
+      toast.error('Enter a customer name');
+      return;
+    }
+    if (!Number.isFinite(amtNum) || amtNum <= 0) {
+      toast.error('Enter a valid amount greater than 0');
+      return;
+    }
     if (iDue && iIssued && iDue < iIssued) {
       toast.error('Due date cannot be before issued date');
       return;
@@ -216,18 +249,18 @@ export function BillsArView({
     setSavingInv(true);
     try {
       await api.createInvoice(orgId, {
-        invoice_number: iNum.trim(),
-        customer_name: iCust.trim(),
+        invoice_number: cleanNum,
+        customer_name: cleanCust,
         amount: iAmt,
         issued_on: iIssued,
         due_on: iDue,
       });
-      toast.success(`Added invoice ${iNum.trim()}`);
+      toast.success(`Added invoice ${cleanNum}`);
       setINum('');
       setICust('');
       setIAmt('');
       setInvDrawerOpen(false);
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save invoice');
     } finally {
@@ -240,7 +273,7 @@ export function BillsArView({
       try {
         await api.updateInvoice(orgId, inv.id, { expected_payment_date: val || null });
         toast.success(val ? `Updated expected date for ${inv.customer_name}` : 'Cleared expected date');
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not update invoice');
       }
@@ -253,25 +286,25 @@ export function BillsArView({
     await withRowLock(inv.id, async () => {
       try {
         await api.updateInvoice(orgId, inv.id, { status: 'paid' });
+        await onRefresh();
         toast.success(`Marked ${inv.invoice_number} paid`, {
           action: {
             label: 'Undo',
             onClick: () => {
-              void (async () => {
+              void withRowLock(inv.id, async () => {
                 try {
                   await api.updateInvoice(orgId, inv.id, {
                     status: prevStatus,
                     paid_amount: prevPaidAmount,
                   });
-                  onRefresh();
+                  await onRefresh();
                 } catch (undoErr) {
                   toast.error(undoErr instanceof Error ? undoErr.message : 'Could not undo payment');
                 }
-              })();
+              });
             },
           },
         });
-        onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not mark paid');
       }
@@ -297,7 +330,7 @@ export function BillsArView({
         await api.deleteInvoice(orgId, inv.id);
         toast.success(`Removed invoice ${inv.invoice_number}`);
         setConfirmDeleteInvId(null);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Could not remove invoice');
       }
@@ -350,15 +383,18 @@ export function BillsArView({
               {suggested.map((s) => (
                 <div key={s.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1 break-words">
-                    <span className="font-medium text-ink">{s.label}</span> ·{' '}
-                    <Money amount={s.amount} currency={currency} /> · {FREQ_LABEL[s.frequency] ?? s.frequency}
+                    <div className="font-medium text-ink">{s.label}</div>
+                    <div className="text-muted mt-0.5">
+                      <Money amount={s.amount} currency={currency} /> · {FREQ_LABEL[s.frequency] ?? s.frequency} · Next{' '}
+                      {formatShortDate(s.next_due_date, true)} · {s.category}
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       disabled={busyIds.has(s.id)}
                       onClick={() => void handleConfirmSuggested(s)}
-                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                      className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                     >
                       {busyIds.has(s.id) ? 'Adding…' : 'Add to forecast'}
                     </button>
@@ -366,7 +402,7 @@ export function BillsArView({
                       type="button"
                       disabled={busyIds.has(s.id)}
                       onClick={() => void handleDeleteBill(s)}
-                      className="pressable px-2.5 py-1.5 rounded-lg border border-line text-muted hover:text-ink disabled:opacity-40"
+                      className="pressable px-3 py-2 rounded-lg border border-line text-muted hover:text-ink disabled:opacity-40"
                     >
                       Dismiss
                     </button>
@@ -384,9 +420,16 @@ export function BillsArView({
               </div>
             ) : (
               activeBills.map((b) => (
-                <div key={b.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                <div key={b.id} className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium text-ink truncate">{b.label}</div>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-medium text-ink truncate">{b.label}</span>
+                      {(b.status === 'paused' || b.status === 'paid') && (
+                        <span className="px-1.5 py-0.5 rounded bg-subtle text-[11px] text-muted font-medium capitalize shrink-0">
+                          {b.status}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-xs text-muted mt-0.5">
                       Next due {formatShortDate(b.next_due_date, true)} · {FREQ_LABEL[b.frequency] ?? b.frequency} · {b.category}
                     </div>
@@ -396,7 +439,7 @@ export function BillsArView({
                       amount={b.direction === 'inflow' ? b.amount : `-${b.amount}`}
                       currency={currency}
                       signed={b.direction === 'inflow'}
-                      className={cn('font-medium mr-1', b.direction === 'inflow' && 'text-good')}
+                      className={cn('font-medium mr-1', b.direction === 'inflow' && 'text-good', (b.status === 'paused' || b.status === 'paid') && 'text-muted')}
                     />
                     {confirmDeleteBillId === b.id ? (
                       <div className="inline-flex items-center gap-1.5 text-xs">
@@ -404,7 +447,7 @@ export function BillsArView({
                           type="button"
                           disabled={busyIds.has(b.id)}
                           onClick={() => void handleDeleteBill(b)}
-                          className="pressable px-2.5 py-1.5 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                          className="pressable px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                         >
                           {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
                         </button>
@@ -412,7 +455,7 @@ export function BillsArView({
                           type="button"
                           disabled={busyIds.has(b.id)}
                           onClick={() => setConfirmDeleteBillId(null)}
-                          className="pressable px-2 py-1.5 rounded-md border border-line text-muted hover:text-ink"
+                          className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink"
                         >
                           Cancel
                         </button>
@@ -498,18 +541,18 @@ export function BillsArView({
                             className="py-1 px-2.5"
                           />
                         </div>
-                        <button
+                          <button
                           type="button"
                           disabled={busyIds.has(inv.id)}
                           onClick={() => void handleMarkPaid(inv)}
-                          className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                          className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                         >
                           {busyIds.has(inv.id) ? 'Saving…' : 'Mark paid'}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCopyReminder(inv)}
-                          className="pressable inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-line text-ink hover:bg-subtle"
+                          className="pressable inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle"
                         >
                           <Copy className="w-3 h-3" strokeWidth={1.75} />
                           Copy note
@@ -522,7 +565,7 @@ export function BillsArView({
                           type="button"
                           disabled={busyIds.has(inv.id)}
                           onClick={() => void handleDeleteInvoice(inv)}
-                          className="pressable px-2.5 py-1.5 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                          className="pressable px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                         >
                           {busyIds.has(inv.id) ? 'Removing…' : 'Confirm'}
                         </button>
@@ -530,7 +573,7 @@ export function BillsArView({
                           type="button"
                           disabled={busyIds.has(inv.id)}
                           onClick={() => setConfirmDeleteInvId(null)}
-                          className="pressable px-2 py-1.5 rounded-md border border-line text-muted hover:text-ink"
+                          className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink"
                         >
                           Cancel
                         </button>
@@ -563,7 +606,7 @@ export function BillsArView({
               <Dialog.Title className="text-sm font-semibold text-ink">
                 {editingBillId ? 'Edit scheduled bill' : 'Schedule upcoming bill'}
               </Dialog.Title>
-              <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </Dialog.Close>
             </div>
@@ -654,7 +697,7 @@ export function BillsArView({
               <Dialog.Title className="text-sm font-semibold text-ink">
                 Add customer invoice
               </Dialog.Title>
-              <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </Dialog.Close>
             </div>

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api, type BankAccount, type ImportPreview } from '@/lib/api';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/ui/select-field';
-import { formatMoney, pluralize } from '@/lib/format';
+import { formatMoney, formatShortDate, pluralize } from '@/lib/format';
 
 interface StatementImportModalProps {
   open: boolean;
@@ -15,6 +15,7 @@ interface StatementImportModalProps {
   orgId: string;
   currency: string;
   accounts: BankAccount[];
+  defaultAccountId?: string;
   onImported: () => void;
 }
 
@@ -24,9 +25,11 @@ export function StatementImportModal({
   orgId,
   currency,
   accounts,
+  defaultAccountId,
   onImported,
 }: StatementImportModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [newAccName, setNewAccName] = useState('');
@@ -38,29 +41,32 @@ export function StatementImportModal({
   const [ephemeralAccountId, setEphemeralAccountId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setFile(null);
-      setPreview(null);
-      setBusy(false);
-      setDragging(false);
-      setEphemeralAccountId(null);
-      if (accounts.length > 0) {
-        setSelectedAccountId((prev) => (prev && accounts.some((a) => a.id === prev) ? prev : accounts[0].id));
-        setCreatingAccount(false);
-      } else {
-        setSelectedAccountId('');
-        setCreatingAccount(true);
-      }
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!justOpened) return;
+
+    setFile(null);
+    setPreview(null);
+    setBusy(false);
+    setDragging(false);
+    setEphemeralAccountId(null);
+    setNewAccName('');
+    setNewAccMask('');
+    if (accounts.length > 0) {
+      const preferred =
+        defaultAccountId && accounts.some((a) => a.id === defaultAccountId)
+          ? defaultAccountId
+          : accounts[0].id;
+      setSelectedAccountId(preferred);
+      setCreatingAccount(false);
+    } else {
+      setSelectedAccountId('');
+      setCreatingAccount(true);
     }
-  }, [open, accounts]);
+  }, [open, accounts, defaultAccountId]);
 
   async function cleanupEphemeralAccount(accId: string | null) {
     if (!accId) return;
-    try {
-      await api.deleteAccount(orgId, accId);
-    } catch {
-      // Ignore cleanup errors
-    }
     setEphemeralAccountId(null);
     if (accounts.length === 0) {
       setSelectedAccountId('');
@@ -70,6 +76,11 @@ export function StatementImportModal({
         prev && prev !== accId && accounts.some((a) => a.id === prev) ? prev : accounts[0].id,
       );
       setCreatingAccount(false);
+    }
+    try {
+      await api.deleteAccount(orgId, accId);
+    } catch {
+      // Ignore cleanup errors
     }
   }
 
@@ -166,7 +177,7 @@ export function StatementImportModal({
             </div>
             <Dialog.Close
               disabled={busy}
-              className="pressable p-1 rounded-md text-muted hover:text-ink disabled:opacity-40"
+              className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink disabled:opacity-40"
               aria-label="Close"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
@@ -182,7 +193,7 @@ export function StatementImportModal({
                     <button
                       type="button"
                       onClick={() => setCreatingAccount(true)}
-                      className="text-accent hover:underline font-medium"
+                      className="pressable px-2 py-1 -my-1 text-accent hover:underline font-medium"
                     >
                       + New account
                     </button>
@@ -206,7 +217,7 @@ export function StatementImportModal({
                       <button
                         type="button"
                         onClick={() => setCreatingAccount(false)}
-                        className="text-muted hover:text-ink"
+                        className="pressable px-2 py-1 -my-1 text-muted hover:text-ink"
                       >
                         Use existing
                       </button>
@@ -228,10 +239,11 @@ export function StatementImportModal({
                       <span className="text-muted">Last 4</span>
                       <input
                         type="text"
-                        maxLength={16}
+                        inputMode="numeric"
+                        maxLength={4}
                         placeholder="4821"
                         value={newAccMask}
-                        onChange={(e) => setNewAccMask(e.target.value)}
+                        onChange={(e) => setNewAccMask(e.target.value.replace(/\D/g, '').slice(0, 4))}
                         className="w-full px-2.5 py-2 rounded-lg border border-line bg-surface text-ink tabular"
                       />
                     </label>
@@ -290,13 +302,16 @@ export function StatementImportModal({
                   <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
                 )}
                 <div className="space-y-0.5 min-w-0">
-                  <div className="font-medium text-ink">
+                  <div className="font-medium text-ink truncate" title={preview.filename}>
+                    {preview.filename}
+                  </div>
+                  <div className="text-muted">
                     {pluralize(preview.new_rows, 'new row')} · {pluralize(preview.duplicate_rows, 'duplicate')} skipped
                   </div>
                   <div className="text-muted">
                     {preview.gap_count === 0
                       ? 'All balances match'
-                      : `${pluralize(preview.gap_count, 'balance mismatch', 'balance mismatches')} found (${formatMoney(preview.gap_delta, currency)})`}
+                      : `${pluralize(preview.gap_count, 'balance mismatch', 'balance mismatches')} found (${formatMoney(preview.gap_delta, currency, { signed: true })})`}
                   </div>
                 </div>
               </div>
@@ -328,12 +343,12 @@ export function StatementImportModal({
                     {preview.sample_rows.map((r, i) => (
                       <tr key={i} className={r.is_duplicate ? 'opacity-50' : ''}>
                         <td className="py-2 px-3 tabular whitespace-nowrap text-muted">
-                          {r.posted_on}
+                          {formatShortDate(r.posted_on, true)}
                         </td>
                         <td className="py-2 px-3 max-w-[200px] truncate text-ink">
                           {r.counterparty}
                           {r.is_duplicate && (
-                            <span className="ml-1.5 text-[10px] uppercase tracking-wide text-muted">
+                            <span className="ml-1.5 text-[11px] text-muted">
                               (Duplicate)
                             </span>
                           )}
@@ -347,17 +362,25 @@ export function StatementImportModal({
                 </table>
               </div>
 
+              {preview.new_rows === 0 && (
+                <p className="text-muted text-center">
+                  All rows in this file are already imported in your workspace.
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => {
+                    if (busy) return;
                     if (ephemeralAccountId) {
                       void cleanupEphemeralAccount(ephemeralAccountId);
                     }
                     setPreview(null);
                     setFile(null);
                   }}
-                  className="pressable px-3.5 py-2 rounded-lg border border-line text-ink"
+                  className="pressable px-3.5 py-2 rounded-lg border border-line text-ink disabled:opacity-40"
                 >
                   Back
                 </button>

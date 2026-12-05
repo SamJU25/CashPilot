@@ -5,15 +5,15 @@ import { AlertTriangle, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BankAccount, type ImportBatch } from '@/lib/api';
 import { Money } from '@/components/ui/money';
-import { formatShortDate, pluralize } from '@/lib/format';
+import { formatShortDate, pluralize, toLocalIsoDate } from '@/lib/format';
 
 interface AccountsViewProps {
   orgId: string;
   currency: string;
   accounts: BankAccount[];
   imports: ImportBatch[];
-  onOpenImport: () => void;
-  onRefresh: () => void;
+  onOpenImport: (accountId?: string) => void;
+  onRefresh: () => Promise<void> | void;
 }
 
 export function AccountsView({
@@ -30,21 +30,19 @@ export function AccountsView({
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
   const reviewBatches = imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null);
-  const activityDates = accounts
-    .map((a) => a.last_transaction_date)
-    .filter((d): d is string => Boolean(d));
-  const latestActivityMs = activityDates.length
-    ? Math.max(...activityDates.map((d) => new Date(`${d}T00:00:00`).getTime()))
-    : null;
-  const isAccountStale = (d: string | null) =>
-    Boolean(latestActivityMs && d && (latestActivityMs - new Date(`${d}T00:00:00`).getTime()) / 86_400_000 > 7);
+  const todayMs = new Date(`${toLocalIsoDate()}T00:00:00`).getTime();
+  const isAccountStale = (d: string | null) => {
+    if (!d) return false;
+    const ms = new Date(`${d.slice(0, 10)}T00:00:00`).getTime();
+    return Number.isFinite(ms) && (todayMs - ms) / 86_400_000 > 14;
+  };
 
   async function handleResolveBatch(batch: ImportBatch) {
     await withLock(`resolve:${batch.id}`, async () => {
       try {
         await api.resolveImport(orgId, batch.id);
         toast.success(`Marked ${batch.filename} resolved`);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to update batch');
       }
@@ -71,7 +69,7 @@ export function AccountsView({
         await api.deleteAccount(orgId, acc.id);
         toast.success(`Removed ${acc.name}`);
         setConfirmDeleteId(null);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to remove account');
       }
@@ -84,7 +82,7 @@ export function AccountsView({
         await api.undoImport(orgId, batch.id);
         toast.success(`Removed import ${batch.filename}`);
         setConfirmDeleteBatchKey(null);
-        onRefresh();
+        await onRefresh();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to remove import');
       }
@@ -100,7 +98,7 @@ export function AccountsView({
         </div>
         <button
           type="button"
-          onClick={onOpenImport}
+          onClick={() => onOpenImport()}
           className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
         >
           <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -117,7 +115,7 @@ export function AccountsView({
           </p>
           <button
             type="button"
-            onClick={onOpenImport}
+            onClick={() => onOpenImport()}
             className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium"
           >
             <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -161,8 +159,9 @@ export function AccountsView({
                     </button>
                     <button
                       type="button"
+                      disabled={busyIds.has(a.id)}
                       onClick={() => setConfirmDeleteId(null)}
-                      className="pressable px-2 py-1 rounded-md border border-line text-muted hover:text-ink"
+                      className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink disabled:opacity-40"
                     >
                       Cancel
                     </button>
@@ -170,9 +169,10 @@ export function AccountsView({
                 ) : (
                   <button
                     type="button"
+                    disabled={busyIds.has(a.id)}
                     onClick={() => setConfirmDeleteId(a.id)}
                     aria-label={`Remove ${a.name}`}
-                    className="pressable p-2 rounded text-muted hover:text-critical"
+                    className="pressable p-2 rounded text-muted hover:text-critical disabled:opacity-40"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
@@ -184,9 +184,14 @@ export function AccountsView({
       ) : (
         <div className="rounded-xl bg-surface border border-line divide-y divide-line text-sm">
           {accounts.map((a) => (
-            <div key={a.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+            <div key={a.id} className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="font-medium truncate">{a.name}</div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-medium truncate">{a.name}</span>
+                  {a.account_mask && (
+                    <span className="text-xs text-muted shrink-0 tabular">· ••{a.account_mask}</span>
+                  )}
+                </div>
                 <div className="text-xs text-muted">
                   {a.last_transaction_date
                     ? `${isAccountStale(a.last_transaction_date) ? 'Stale · ' : 'Last activity '}${formatShortDate(a.last_transaction_date, true)}`
@@ -194,21 +199,22 @@ export function AccountsView({
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <Money amount={a.current_balance} currency={currency} className="font-medium" />
+                <Money amount={a.current_balance} currency={currency} decimals={false} className="font-medium" />
                 {confirmDeleteId === a.id ? (
                   <div className="inline-flex items-center gap-1.5 text-xs">
                     <button
                       type="button"
                       disabled={busyIds.has(a.id)}
                       onClick={() => void handleDeleteAccount(a)}
-                      className="pressable px-2.5 py-1.5 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                      className="pressable px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                     >
                       {busyIds.has(a.id) ? 'Removing…' : 'Confirm'}
                     </button>
                     <button
                       type="button"
+                      disabled={busyIds.has(a.id)}
                       onClick={() => setConfirmDeleteId(null)}
-                      className="pressable px-2 py-1 rounded-md border border-line text-muted hover:text-ink"
+                      className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink disabled:opacity-40"
                     >
                       Cancel
                     </button>
@@ -216,9 +222,10 @@ export function AccountsView({
                 ) : (
                   <button
                     type="button"
+                    disabled={busyIds.has(a.id)}
                     onClick={() => setConfirmDeleteId(a.id)}
                     aria-label={`Remove ${a.name}`}
-                    className="pressable p-2 rounded text-muted hover:text-critical"
+                    className="pressable p-2 rounded text-muted hover:text-critical disabled:opacity-40"
                   >
                     <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   </button>
@@ -241,14 +248,14 @@ export function AccountsView({
               <button
                 type="button"
                 onClick={() => setShowAllReviews((v) => !v)}
-                className="text-xs text-muted hover:text-ink font-normal"
+                className="pressable px-2.5 py-1.5 text-xs text-muted hover:text-ink font-normal"
               >
                 {showAllReviews ? 'Show fewer' : `Show all ${reviewBatches.length}`}
               </button>
             )}
           </div>
           {(showAllReviews ? reviewBatches : reviewBatches.slice(0, 3)).map((b) => (
-            <div key={b.id} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div key={b.id} className="px-4 sm:px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium text-ink truncate" title={b.filename}>
                   Balance mismatch in {b.filename}
@@ -261,8 +268,8 @@ export function AccountsView({
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={onOpenImport}
-                  className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+                  onClick={() => onOpenImport(b.bank_account_id)}
+                  className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium"
                 >
                   Import missing dates
                 </button>
@@ -270,7 +277,7 @@ export function AccountsView({
                   type="button"
                   disabled={busyIds.has(`resolve:${b.id}`)}
                   onClick={() => void handleResolveBatch(b)}
-                  className="pressable px-3 py-1.5 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
+                  className="pressable px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                 >
                   {busyIds.has(`resolve:${b.id}`) ? 'Saving…' : 'Mark resolved'}
                 </button>
@@ -280,7 +287,7 @@ export function AccountsView({
                       type="button"
                       disabled={busyIds.has(b.id)}
                       onClick={() => void handleUndoBatch(b)}
-                      className="pressable px-2.5 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                      className="pressable px-2.5 py-2 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                     >
                       {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
                     </button>
@@ -288,7 +295,7 @@ export function AccountsView({
                       type="button"
                       disabled={busyIds.has(b.id)}
                       onClick={() => setConfirmDeleteBatchKey(null)}
-                      className="pressable px-2 py-1.5 rounded-lg border border-line text-muted hover:text-ink"
+                      className="pressable px-2.5 py-2 rounded-lg border border-line text-muted hover:text-ink"
                     >
                       Cancel
                     </button>
@@ -298,7 +305,7 @@ export function AccountsView({
                     type="button"
                     disabled={busyIds.has(b.id)}
                     onClick={() => setConfirmDeleteBatchKey(`review:${b.id}`)}
-                    className="pressable px-3 py-1.5 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
+                    className="pressable px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                   >
                     Remove import
                   </button>
@@ -316,14 +323,16 @@ export function AccountsView({
           <div className="px-5 py-6 text-xs text-muted">No statements imported yet.</div>
         ) : (
           imports.map((b) => (
-            <div key={b.id} className="px-5 py-3.5 flex items-center justify-between gap-3 text-xs">
+            <div key={b.id} className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-ink truncate" title={b.filename}>
                   {b.filename}
                 </div>
                 <div className="text-muted mt-0.5">
                   {pluralize(b.row_count, 'row')} ·{' '}
-                  {accountMap.get(b.bank_account_id)?.name ?? 'Account'}
+                  {accountMap.get(b.bank_account_id)?.name ?? 'Account'} ·{' '}
+                  {formatShortDate(b.created_at, true)}
+                  {b.status === 'needs_review' ? ' · Needs review' : ''}
                 </div>
               </div>
               {confirmDeleteBatchKey === `recent:${b.id}` ? (
@@ -332,7 +341,7 @@ export function AccountsView({
                     type="button"
                     disabled={busyIds.has(b.id)}
                     onClick={() => void handleUndoBatch(b)}
-                    className="pressable px-2 py-1 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                    className="pressable px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                   >
                     {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
                   </button>
@@ -340,7 +349,7 @@ export function AccountsView({
                     type="button"
                     disabled={busyIds.has(b.id)}
                     onClick={() => setConfirmDeleteBatchKey(null)}
-                    className="pressable px-2 py-1 rounded-md border border-line text-muted hover:text-ink"
+                    className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink"
                   >
                     Cancel
                   </button>
@@ -350,7 +359,7 @@ export function AccountsView({
                   type="button"
                   disabled={busyIds.has(b.id)}
                   onClick={() => setConfirmDeleteBatchKey(`recent:${b.id}`)}
-                  className="pressable inline-flex items-center gap-1 px-2 py-1.5 text-muted hover:text-critical shrink-0 disabled:opacity-40"
+                  className="pressable inline-flex items-center gap-1 px-2.5 py-2 text-muted hover:text-critical shrink-0 disabled:opacity-40"
                 >
                   <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                   Remove

@@ -19,14 +19,26 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
   const [factor, setFactor] = useState('');
   const [days, setDays] = useState('');
 
-  const amtNum = Math.max(0, Number(amount) || 0);
-  const daysNum = Math.max(0, Number(days) || 0);
-  const repayNum = Number(totalRepay) || 0;
-  const factorNum = Number(factor) || 0;
+  const rawAmt = Number(amount);
+  const rawDays = Number(days);
+  const rawRepay = Number(totalRepay);
+  const rawFactor = Number(factor);
+
+  const amtNum = Math.max(0, Number.isFinite(rawAmt) ? rawAmt : 0);
+  const daysNum = Number.isFinite(rawDays) ? rawDays : 0;
+  const repayNum = Number.isFinite(rawRepay) ? rawRepay : 0;
+  const factorNum = Number.isFinite(rawFactor) ? rawFactor : 0;
+  const hasNegative =
+    (amount !== '' && rawAmt < 0) ||
+    (days !== '' && rawDays <= 0) ||
+    (mode === 'repay' && totalRepay !== '' && rawRepay < 0) ||
+    (mode === 'factor' && factor !== '' && rawFactor < 0);
   const repayTooLow = mode === 'repay' && amtNum > 0 && repayNum > 0 && repayNum <= amtNum;
   const factorTooLow = mode === 'factor' && factorNum > 0 && factorNum < 1;
+  const daysTooLow = days !== '' && daysNum < 1;
   const secondFilled = mode === 'repay' ? repayNum > 0 : factorNum > 0;
-  const hasInput = amtNum > 0 && daysNum > 0 && secondFilled && !repayTooLow && !factorTooLow;
+  const hasInput =
+    amtNum > 0 && daysNum >= 1 && secondFilled && !repayTooLow && !factorTooLow && !hasNegative;
 
   const effectiveFactor =
     mode === 'repay'
@@ -45,7 +57,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           type="button"
           onClick={() => setMode('repay')}
           className={cn(
-            'pressable transition-colors duration-150 px-3 py-1 rounded-md font-medium',
+            'pressable px-3 py-1.5 rounded-md font-medium',
             mode === 'repay' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -55,7 +67,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           type="button"
           onClick={() => setMode('factor')}
           className={cn(
-            'pressable transition-colors duration-150 px-3 py-1 rounded-md font-medium',
+            'pressable px-3 py-1.5 rounded-md font-medium',
             mode === 'factor' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -69,6 +81,8 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           <input
             type="number"
             inputMode="decimal"
+            min={0}
+            step="0.01"
             placeholder="0.00"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
@@ -82,6 +96,8 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             <input
               type="number"
               inputMode="decimal"
+              min={0}
+              step="0.01"
               placeholder="0.00"
               value={totalRepay}
               onChange={(e) => setTotalRepay(e.target.value)}
@@ -94,6 +110,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             <input
               type="number"
               inputMode="decimal"
+              min={1}
               step="0.01"
               placeholder="0.00"
               value={factor}
@@ -108,6 +125,8 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           <input
             type="number"
             inputMode="numeric"
+            min={1}
+            step={1}
             placeholder="0"
             value={days}
             onChange={(e) => setDays(e.target.value)}
@@ -136,13 +155,21 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             {hasInput ? formatMoney(totalCost, currency) : '—'}
           </span>
         </div>
-        {repayTooLow ? (
+        {daysTooLow ? (
+          <p className="text-xs text-warning pt-1">
+            Repayment term must be at least 1 day.
+          </p>
+        ) : repayTooLow ? (
           <p className="text-xs text-warning pt-1">
             Total repayment must be greater than the amount received.
           </p>
         ) : factorTooLow ? (
           <p className="text-xs text-warning pt-1">
             Factor rate must be at least 1.0 (e.g. 1.15).
+          </p>
+        ) : hasNegative ? (
+          <p className="text-xs text-warning pt-1">
+            Enter positive values to calculate APR.
           </p>
         ) : (
           hasInput && (
@@ -174,7 +201,7 @@ export function LoanAprModal({ open, onOpenChange, currency, maxApr }: LoanAprMo
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
-        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5">
+        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-md rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">
@@ -184,7 +211,7 @@ export function LoanAprModal({ open, onOpenChange, currency, maxApr }: LoanAprMo
                 Convert a factor-rate offer into an annual rate (APR)
               </Dialog.Description>
             </div>
-            <Dialog.Close className="pressable p-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+            <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
               <X className="w-4 h-4" strokeWidth={1.5} />
             </Dialog.Close>
           </div>
