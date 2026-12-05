@@ -24,6 +24,34 @@ const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
   { value: 'groq', label: 'Groq' },
 ];
 
+function QuotaBar({
+  label,
+  valueLabel,
+  pct,
+}: {
+  label: string;
+  valueLabel: string;
+  pct: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const barTone =
+    clamped >= 100 ? 'bg-critical' : clamped >= 80 ? 'bg-warning' : 'bg-accent';
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+        <span>{label}</span>
+        <span className="font-medium text-ink tabular-nums">{valueLabel}</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
+        <div
+          className={`h-full w-full origin-left ${barTone} transition-transform duration-[250ms] [transition-timing-function:var(--ease-out)]`}
+          style={{ transform: `scaleX(${clamped / 100})` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function formatResetTimestamp(
   iso: string | null | undefined,
   tz: string,
@@ -529,6 +557,8 @@ export function OrgSettingsModal({
                       ? `${packTokens / 1_000_000}M`
                       : packTokens.toLocaleString();
                   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+                  const dailyPct =
+                    dailyLimit > 0 ? Math.min(100, Math.round((dailyUsed / dailyLimit) * 100)) : 0;
                   const monthlyExhausted = tier === 'pro' && limit > 0 && used >= limit;
                   const showTopupButton = !org.has_byok_key && monthlyExhausted;
                   return (
@@ -619,16 +649,7 @@ export function OrgSettingsModal({
                           )}
                         </div>
                       </div>
-                      {tier === 'pro' && limit > 0 && !org.has_byok_key && (
-                        <div className="h-1.5 rounded-full bg-subtle overflow-hidden">
-                          <div
-                            className="h-full w-full origin-left bg-accent transition-transform duration-[250ms] [transition-timing-function:var(--ease-out)]"
-                            style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
-                          />
-                        </div>
-                      )}
-
-                      <div className="pt-2 border-t border-line/70 space-y-1.5 text-[11px]">
+                      <div className="pt-2.5 border-t border-line/70 space-y-2.5 text-[11px]">
                         {org.has_byok_key ? (
                           <div className="flex items-center justify-between gap-2 text-muted">
                             <span>AI usage</span>
@@ -636,30 +657,24 @@ export function OrgSettingsModal({
                           </div>
                         ) : tier === 'pro' ? (
                           <>
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>
-                                Monthly allowance{monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}
-                              </span>
-                              <span className="font-medium text-ink tabular-nums">
-                                {used.toLocaleString()} / {limit.toLocaleString()}
-                              </span>
-                            </div>
+                            <QuotaBar
+                              label={`Monthly allowance${monthlyResetLabel ? ` · resets ${monthlyResetLabel}` : ''}`}
+                              valueLabel={`${used.toLocaleString()} / ${limit.toLocaleString()} (${pct}%)`}
+                              pct={pct}
+                            />
+                            <QuotaBar
+                              label={`Daily chats${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                              valueLabel={`${dailyUsed} / ${dailyLimit} today`}
+                              pct={dailyPct}
+                            />
                             {topupBal > 0 && (
-                              <div className="flex items-center justify-between gap-2 text-muted">
+                              <div className="flex items-center justify-between gap-2 text-muted pt-0.5">
                                 <span>Extra tokens (never expire)</span>
                                 <span className="font-medium text-ink tabular-nums">
                                   {topupBal.toLocaleString()} left
                                 </span>
                               </div>
                             )}
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>
-                                Daily chats{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
-                              </span>
-                              <span className="font-medium text-ink tabular-nums">
-                                {dailyUsed} / {dailyLimit} today
-                              </span>
-                            </div>
                           </>
                         ) : topupBal > 0 ? (
                           <>
@@ -669,20 +684,22 @@ export function OrgSettingsModal({
                                 {topupBal.toLocaleString()} left
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>
-                                Daily chats{dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}
-                              </span>
-                              <span className="font-medium text-ink tabular-nums">
-                                {dailyUsed} / {dailyLimit} today
-                              </span>
-                            </div>
+                            <QuotaBar
+                              label={`Daily chats${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                              valueLabel={`${dailyUsed} / ${dailyLimit} today`}
+                              pct={dailyPct}
+                            />
                           </>
                         ) : (
                           <>
+                            <QuotaBar
+                              label="Monthly full AI"
+                              valueLabel={`0 / ${proMillions} (unlocks with Pro)`}
+                              pct={0}
+                            />
                             <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>AI usage</span>
-                              <span className="font-medium text-ink">Quick mode included</span>
+                              <span>Quick assistant</span>
+                              <span className="font-medium text-ink">Included</span>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-muted">
                               <span>With Pro (${proPrice}/mo)</span>
