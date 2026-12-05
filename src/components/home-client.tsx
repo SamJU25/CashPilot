@@ -1,9 +1,25 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, api, type AuthSession, type Org, type User } from '@/lib/api';
-import { LandingPage } from '@/components/landing/landing-page';
-import { AppShell } from '@/components/shell/app-shell';
+import { ApiError, api, setAuthExpiredHandler, type AuthSession, type Org, type User } from '@/lib/api';
+import { clearChatStorage } from '@/lib/chat-storage';
+
+const LandingPage = dynamic(() =>
+  import('@/components/landing/landing-page').then((m) => m.LandingPage),
+);
+
+const AppShell = dynamic(
+  () => import('@/components/shell/app-shell').then((m) => m.AppShell),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-canvas text-xs text-muted">
+        Loading workspace…
+      </div>
+    ),
+  },
+);
 
 export function HomeClient() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -17,9 +33,13 @@ export function HomeClient() {
     setLoading(true);
     setBootError(null);
     setSlowBoot(false);
+    setAuthExpiredHandler(() => clearChatStorage());
     const timer = window.setTimeout(() => {
       if (active) setSlowBoot(true);
     }, 4000);
+
+    // Preload AppShell + chart chunks in parallel with session validation to eliminate serial waterfall.
+    void import('@/components/shell/app-shell');
 
     api
       .me()
@@ -32,6 +52,7 @@ export function HomeClient() {
       .catch((err) => {
         if (!active) return;
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearChatStorage();
           setSession(null);
           setBootError(null);
         } else {
@@ -49,6 +70,7 @@ export function HomeClient() {
 
     return () => {
       active = false;
+      setAuthExpiredHandler(null);
       window.clearTimeout(timer);
     };
   }, [attempt]);

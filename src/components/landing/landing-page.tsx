@@ -1,11 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { memo, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronDown } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { HeroAura } from '@/components/landing/hero-aura';
+import { useTabIndicator } from '@/lib/use-tab-indicator';
 import { cn } from '@/lib/utils';
+
+type LandingSectionId = 'how-it-works' | 'pricing' | 'faq';
+
+const LANDING_NAV_ITEMS: { id: LandingSectionId; label: string }[] = [
+  { id: 'how-it-works', label: 'Features' },
+  { id: 'pricing', label: 'Pricing' },
+  { id: 'faq', label: 'FAQ' },
+];
 
 // 13-week realistic balances ($): profitable business with a Week 6 Payroll+VAT crunch
 const BASELINE_POINTS = [
@@ -49,16 +58,98 @@ const PAD_BOTTOM = 28;
 const MIN_VAL = -10000;
 const MAX_VAL = 40000;
 
+const FLIGHT_SEGMENTS: readonly [number, number, number, number, number, number, number, number][] = [
+  [0.533, 0.01, 0.283, 0.14, 0.183, 0.24, 0.317, 0.38],
+  [0.317, 0.38, 0.467, 0.52, 0.8, 0.58, 0.733, 0.74],
+  [0.733, 0.74, 0.683, 0.86, 0.517, 0.93, 0.467, 0.99],
+];
+
 // Natural, asymmetric paper-plane glide (120px desktop corridor between 2 columns)
 function buildFlightPath(w: number, h: number): string {
-  const x = (ratio: number) => (ratio * w).toFixed(1);
-  const y = (ratio: number) => (ratio * h).toFixed(1);
-  return (
-    `M ${x(0.533)} ${y(0.01)} ` +
-    `C ${x(0.283)} ${y(0.14)}, ${x(0.183)} ${y(0.24)}, ${x(0.317)} ${y(0.38)} ` +
-    `C ${x(0.467)} ${y(0.52)}, ${x(0.8)} ${y(0.58)}, ${x(0.733)} ${y(0.74)} ` +
-    `C ${x(0.683)} ${y(0.86)}, ${x(0.517)} ${y(0.93)}, ${x(0.467)} ${y(0.99)}`
-  );
+  const startX = (FLIGHT_SEGMENTS[0][0] * w).toFixed(1);
+  const startY = (FLIGHT_SEGMENTS[0][1] * h).toFixed(1);
+  const curves = FLIGHT_SEGMENTS.map(
+    ([, , c1x, c1y, c2x, c2y, ex, ey]) =>
+      `C ${(c1x * w).toFixed(1)} ${(c1y * h).toFixed(1)}, ${(c2x * w).toFixed(1)} ${(c2y * h).toFixed(1)}, ${(ex * w).toFixed(1)} ${(ey * h).toFixed(1)}`,
+  ).join(' ');
+  return `M ${startX} ${startY} ${curves}`;
+}
+
+interface FlightSample {
+  s: number;
+  x: number;
+  y: number;
+  angle: number;
+}
+
+function buildFlightLut(w: number, h: number): { samples: FlightSample[]; totalLen: number } {
+  const samples: FlightSample[] = [];
+  const stepsPerSeg = 64;
+  let totalLen = 0;
+  let prevX = FLIGHT_SEGMENTS[0][0] * w;
+  let prevY = FLIGHT_SEGMENTS[0][1] * h;
+
+  for (let segIdx = 0; segIdx < FLIGHT_SEGMENTS.length; segIdx++) {
+    const [sxR, syR, c1xR, c1yR, c2xR, c2yR, exR, eyR] = FLIGHT_SEGMENTS[segIdx];
+    const x0 = sxR * w;
+    const y0 = syR * h;
+    const x1 = c1xR * w;
+    const y1 = c1yR * h;
+    const x2 = c2xR * w;
+    const y2 = c2yR * h;
+    const x3 = exR * w;
+    const y3 = eyR * h;
+
+    const startI = segIdx === 0 ? 0 : 1;
+    for (let i = startI; i <= stepsPerSeg; i++) {
+      const t = i / stepsPerSeg;
+      const mt = 1 - t;
+      const px = mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3;
+      const py = mt * mt * mt * y0 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t * y3;
+      const dx = 3 * mt * mt * (x1 - x0) + 6 * mt * t * (x2 - x1) + 3 * t * t * (x3 - x2);
+      const dy = 3 * mt * mt * (y1 - y0) + 6 * mt * t * (y2 - y1) + 3 * t * t * (y3 - y2);
+      if (samples.length > 0) {
+        totalLen += Math.hypot(px - prevX, py - prevY);
+      }
+      prevX = px;
+      prevY = py;
+      samples.push({
+        s: totalLen,
+        x: px,
+        y: py,
+        angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+      });
+    }
+  }
+  return { samples, totalLen: Math.max(1, totalLen) };
+}
+
+function sampleFlightLut(
+  lut: { samples: FlightSample[]; totalLen: number },
+  progress: number,
+): { x: number; y: number; angle: number } {
+  const { samples, totalLen } = lut;
+  if (samples.length === 0) return { x: 0, y: 0, angle: 90 };
+  const targetS = Math.max(0, Math.min(1, progress)) * totalLen;
+  let lo = 0;
+  let hi = samples.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (samples[mid].s <= targetS) lo = mid;
+    else hi = mid;
+  }
+  const a = samples[lo];
+  const b = samples[hi];
+  const span = b.s - a.s;
+  const f = span > 1e-6 ? (targetS - a.s) / span : 0;
+  let deltaAngle = b.angle - a.angle;
+  if (deltaAngle > 180) deltaAngle -= 360;
+  if (deltaAngle < -180) deltaAngle += 360;
+  return {
+    x: a.x + (b.x - a.x) * f,
+    y: a.y + (b.y - a.y) * f,
+    angle: a.angle + deltaAngle * f,
+  };
 }
 
 function valueToY(val: number): number {
@@ -89,162 +180,18 @@ function formatUsd(val: number): string {
   return val < 0 ? `-$${abs}` : `$${abs}`;
 }
 
-export function LandingPage() {
-  // Interactive preview states
+const Stage2ForecastCard = memo(function Stage2ForecastCard({ surfaceClass }: { surfaceClass: string }) {
   const [collected, setCollected] = useState(false);
   const [displayPoints, setDisplayPoints] = useState<number[]>(BASELINE_POINTS);
   const curveAnimRef = useRef<number | null>(null);
   const currentPointsRef = useRef<number[]>(BASELINE_POINTS);
-  const [awsAdded, setAwsAdded] = useState(false);
-  const [rentSaved, setRentSaved] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const didMountRef = useRef(false);
 
-  // Scroll-gliding paper plane refs (desktop center corridor, 1:1 CSS pixel space)
-  const trackRef = useRef<HTMLDivElement>(null);
-  const corridorRef = useRef<HTMLDivElement>(null);
-  const pathRef = useRef<SVGPathElement>(null);
-  const planeRef = useRef<HTMLDivElement>(null);
-  const shadowRef = useRef<HTMLDivElement>(null);
-  const [corridorSize, setCorridorSize] = useState({ w: 120, h: 1400 });
-  const [visibleStages, setVisibleStages] = useState<Record<number, boolean>>({ 0: true });
-  const stageRefs = useRef<(HTMLElement | null)[]>([]);
-
-  // Reveal each stage cleanly when it enters the viewport (never washed out while readable)
   useEffect(() => {
-    const els = stageRefs.current.filter((e): e is HTMLElement => e !== null);
-    if (els.length === 0) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        setVisibleStages((prev) => {
-          const next = { ...prev };
-          for (const entry of entries) {
-            const idx = Number(entry.target.getAttribute('data-stage'));
-            if (entry.isIntersecting) next[idx] = true;
-          }
-          return next;
-        });
-      },
-      { threshold: 0.18 },
-    );
-    els.forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
-  }, []);
-
-  // Measure desktop flight corridor size so SVG path stays 1:1 CSS pixels
-  useEffect(() => {
-    function measure() {
-      const rect = corridorRef.current?.getBoundingClientRect();
-      if (rect && rect.width > 10 && rect.height > 200) {
-        const w = Math.round(rect.width);
-        const h = Math.round(rect.height);
-        setCorridorSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-      }
-    }
-    measure();
-    window.addEventListener('resize', measure, { passive: true });
-    return () => window.removeEventListener('resize', measure);
-  }, []);
-
-  // Smooth inertial paper-plane glide synced to scroll on desktop (zero React re-renders)
-  useEffect(() => {
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const smoothstep = (edge0: number, edge1: number, x: number) => {
-      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-      return t * t * (3 - 2 * t);
-    };
-
-    function updatePlane(p: number) {
-      const path = pathRef.current;
-      if (!path) return;
-      const totalLen = path.getTotalLength();
-      const dist = p * totalLen;
-      const pt = path.getPointAtLength(dist);
-      const ahead = path.getPointAtLength(Math.min(totalLen, dist + 4));
-      const behind = path.getPointAtLength(Math.max(0, dist - 4));
-      const angle = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
-
-      path.style.strokeDasharray = `${totalLen}`;
-      path.style.strokeDashoffset = `${Math.max(0, totalLen * (1 - p))}`;
-
-      const enterT = smoothstep(0.0, 0.06, p);
-      const exitT = 1 - smoothstep(0.9, 0.99, p);
-      const vis = enterT * exitT;
-      const airBuoyancy = Math.sin(p * Math.PI * 6) * 0.035;
-      const scale = 0.72 + 0.28 * vis + airBuoyancy * vis;
-      const renderedAngle = angle + (1 - exitT) * -10;
-
-      if (planeRef.current) {
-        planeRef.current.style.opacity = vis.toFixed(3);
-        planeRef.current.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
-      }
-      if (shadowRef.current) {
-        shadowRef.current.style.opacity = (vis * 0.16).toFixed(3);
-        shadowRef.current.style.transform = `translate3d(${(pt.x + 8).toFixed(1)}px, ${(pt.y + 14).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(scale * 0.88).toFixed(3)})`;
-      }
-    }
-
-    if (reduced) {
-      setVisibleStages({ 0: true, 1: true, 2: true, 3: true });
-      updatePlane(1);
+    if (!didMountRef.current) {
+      didMountRef.current = true;
       return;
     }
-
-    let target = 0;
-    let current = 0;
-    let rafId = 0;
-
-    function computeTarget() {
-      const el = trackRef.current;
-      if (!el || (typeof window !== 'undefined' && window.innerWidth < 768)) return;
-      const rect = el.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-      const elDocTop = rect.top + window.scrollY;
-      const startOffset = Math.min(vh * 0.62, elDocTop - 24);
-      const endOffset = vh * 0.85;
-      const totalTravel = Math.max(1, rect.height - Math.max(0, endOffset - startOffset));
-      const raw = (startOffset - rect.top) / totalTravel;
-      target = Math.max(0, Math.min(1, raw));
-    }
-
-    function tick() {
-      rafId = 0;
-      current += (target - current) * 0.16;
-      const done = Math.abs(target - current) < 0.0005;
-      if (done) {
-        current = target;
-      }
-      updatePlane(current);
-      if (!done) {
-        rafId = requestAnimationFrame(tick);
-      }
-    }
-
-    function onViewportChange() {
-      computeTarget();
-      if (!rafId && Math.abs(target - current) >= 0.0005) {
-        rafId = requestAnimationFrame(tick);
-      }
-    }
-
-    computeTarget();
-    current = target;
-    updatePlane(current);
-
-    window.addEventListener('scroll', onViewportChange, { passive: true });
-    window.addEventListener('resize', onViewportChange, { passive: true });
-
-    return () => {
-      window.removeEventListener('scroll', onViewportChange);
-      window.removeEventListener('resize', onViewportChange);
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [corridorSize]);
-
-  // Smooth SVG curve morphing on Stage 2 toggle
-  useEffect(() => {
     const target = collected ? RESCUED_POINTS : BASELINE_POINTS;
     const reduced =
       typeof window !== 'undefined' &&
@@ -283,11 +230,444 @@ export function LandingPage() {
   const bufferY = valueToY(5000);
   const curveColor = collected ? 'var(--good)' : 'var(--critical)';
 
+  return (
+    <div className={cn(surfaceClass, 'order-2 md:order-1 md:mr-4 text-xs')}>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              'w-2 h-2 rounded-full transition-colors duration-300',
+              collected ? 'bg-good' : 'bg-critical',
+            )}
+          />
+          <span className="font-medium text-ink tabular">
+            Lowest: {formatUsd(lowVal)}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCollected((v) => !v)}
+          className={cn(
+            'pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium',
+            collected
+              ? 'border-good/40 bg-good/10 text-good'
+              : 'border-line bg-canvas text-ink hover:border-ink/35',
+          )}
+        >
+          <span
+            className={cn(
+              'w-3 h-3 rounded flex items-center justify-center border transition-colors',
+              collected ? 'border-[#059669] bg-[#059669] text-white' : 'border-muted',
+            )}
+          >
+            {collected && <Check className="w-2 h-2" strokeWidth={2.5} />}
+          </span>
+          Collect INV-1042 (+$14k)
+        </button>
+      </div>
+
+      <div className="p-4 sm:p-5 dot-grid bg-canvas/35">
+        <svg
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+          className="w-full h-auto select-none"
+          role="img"
+          aria-label="13-week cash flow forecast"
+        >
+          <defs>
+            <linearGradient id="cpPlaneArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={curveColor} stopOpacity="0.16" />
+              <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          <line
+            x1={PAD_X}
+            y1={bufferY}
+            x2={CHART_W - PAD_RIGHT}
+            y2={bufferY}
+            stroke="var(--warning)"
+            strokeOpacity="0.5"
+            strokeDasharray="3 4"
+            strokeWidth="1"
+          />
+          <line
+            x1={PAD_X}
+            y1={zeroY}
+            x2={CHART_W - PAD_RIGHT}
+            y2={zeroY}
+            stroke="var(--text-muted)"
+            strokeOpacity="0.3"
+            strokeWidth="1"
+          />
+          {[
+            { y: valueToY(30000), label: '$30k', color: 'var(--text-muted)' },
+            { y: zeroY, label: '$0', color: 'var(--text-muted)' },
+            { y: valueToY(-10000), label: '-$10k', color: 'var(--text-muted)' },
+          ].map((t) => (
+            <text
+              key={t.label}
+              x={PAD_X - 7}
+              y={t.y + 4}
+              textAnchor="end"
+              fill={t.color}
+              className="text-[14px] md:text-[11px]"
+            >
+              {t.label}
+            </text>
+          ))}
+          <text
+            x={CHART_W - PAD_RIGHT - 2}
+            y={bufferY - 5}
+            textAnchor="end"
+            fill="var(--warning)"
+            className="text-[13px] md:text-[11px] font-medium"
+          >
+            Buf $5k
+          </text>
+          <path d={buildAreaPath(displayPoints)} fill="url(#cpPlaneArea)" />
+          <path
+            d={buildLinePath(displayPoints)}
+            fill="none"
+            stroke={curveColor}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ transition: 'stroke 260ms ease' }}
+          />
+          {displayPoints.map((v, i) => {
+            const cx = indexToX(i);
+            const cy = valueToY(v);
+            const isDip = i === 5;
+            return (
+              <g key={WEEK_LABELS[i]}>
+                {isDip && (
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r="6.5"
+                    fill={curveColor}
+                    fillOpacity="0.18"
+                    style={{ transition: 'fill 260ms ease' }}
+                  />
+                )}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isDip ? 3.5 : 1.8}
+                  fill={isDip ? curveColor : 'var(--bg-surface)'}
+                  stroke={curveColor}
+                  strokeWidth="1.5"
+                  style={{ transition: 'fill 260ms ease, stroke 260ms ease' }}
+                />
+                {i % 3 === 0 && (
+                  <text
+                    x={cx}
+                    y={CHART_H - 4}
+                    textAnchor="middle"
+                    fill="var(--text-muted)"
+                    className="text-[14px] md:text-[11px]"
+                  >
+                    {WEEK_LABELS[i]}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+});
+
+export function LandingPage() {
+  // Interactive preview states
+  const [awsAdded, setAwsAdded] = useState(false);
+  const [rentSaved, setRentSaved] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [activeNav, setActiveNav] = useState<LandingSectionId | null>(null);
+  const navIndicator = useTabIndicator<HTMLElement>({
+    activeKey: activeNav ?? '',
+    enabled: Boolean(activeNav),
+  });
+  const navLockRef = useRef<{ target: LandingSectionId; until: number } | null>(null);
+
+  // Scroll-gliding paper plane refs (desktop center corridor, 1:1 CSS pixel space)
+  const trackRef = useRef<HTMLDivElement>(null);
+  const corridorRef = useRef<HTMLDivElement>(null);
+  const trailSvgRef = useRef<SVGSVGElement>(null);
+  const planeRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLDivElement>(null);
+  const [corridorSize, setCorridorSize] = useState({ w: 120, h: 1400 });
+  const [visibleStages, setVisibleStages] = useState<Record<number, boolean>>({ 0: true });
+  const stageRefs = useRef<(HTMLElement | null)[]>([]);
+
+  // Reveal each stage cleanly when it enters the viewport (never washed out while readable)
+  useEffect(() => {
+    const els = stageRefs.current.filter((e): e is HTMLElement => e !== null);
+    if (els.length === 0) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const revealed: number[] = [];
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const idx = Number(entry.target.getAttribute('data-stage'));
+          revealed.push(idx);
+          obs.unobserve(entry.target);
+        }
+        if (revealed.length === 0) return;
+        setVisibleStages((prev) => {
+          let changed = false;
+          for (const idx of revealed) {
+            if (!prev[idx]) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) return prev;
+          const next = { ...prev };
+          for (const idx of revealed) next[idx] = true;
+          return next;
+        });
+      },
+      { threshold: 0.18 },
+    );
+    els.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+
+  // Measure desktop flight corridor size synchronously before paint
+  useLayoutEffect(() => {
+    const node = corridorRef.current;
+    function measure() {
+      const rect = corridorRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 10 && rect.height > 200) {
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        setCorridorSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    }
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' && node ? new ResizeObserver(measure) : null;
+    if (ro && node) ro.observe(node);
+    window.addEventListener('resize', measure, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
+  // Smooth inertial paper-plane glide synced to scroll on desktop (pure GPU transform + clip-path, 0 DOM reads in scroll/rAF)
+  useLayoutEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const lut = buildFlightLut(corridorSize.w, corridorSize.h);
+    const smoothstep = (edge0: number, edge1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    function updatePlane(p: number) {
+      const pt = sampleFlightLut(lut, p);
+
+      if (trailSvgRef.current) {
+        const bottomClip = Math.max(0, corridorSize.h - pt.y);
+        trailSvgRef.current.style.clipPath = `inset(0px 0px ${bottomClip.toFixed(1)}px 0px)`;
+      }
+
+      const enterT = smoothstep(0.0, 0.06, p);
+      const exitT = 1 - smoothstep(0.9, 0.99, p);
+      const vis = enterT * exitT;
+      const scale = 0.86 + 0.14 * vis;
+      const renderedAngle = pt.angle + (1 - exitT) * -8;
+
+      if (planeRef.current) {
+        planeRef.current.style.opacity = vis.toFixed(3);
+        planeRef.current.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+      }
+      if (shadowRef.current) {
+        shadowRef.current.style.opacity = (vis * 0.14).toFixed(3);
+        shadowRef.current.style.transform = `translate3d(${(pt.x + 8).toFixed(1)}px, ${(pt.y + 14).toFixed(1)}px, 0) translate(-50%, -50%) rotate(${renderedAngle.toFixed(1)}deg) scale(${(scale * 0.88).toFixed(3)})`;
+      }
+    }
+
+    if (reduced) {
+      setVisibleStages({ 0: true, 1: true, 2: true, 3: true });
+      updatePlane(1);
+      return;
+    }
+
+    let target = 0;
+    let current = 0;
+    let rafId = 0;
+    let lastTime = 0;
+    let cachedDocTop = 0;
+    let cachedHeight = corridorSize.h;
+    let cachedStartOffset = 0;
+    let cachedTotalTravel = Math.max(120, corridorSize.h);
+
+    function syncGeometry() {
+      const el = corridorRef.current ?? trackRef.current;
+      if (!el || window.innerWidth < 768) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      cachedDocTop = rect.top + window.scrollY;
+      cachedHeight = rect.height || corridorSize.h;
+      cachedStartOffset = Math.min(vh * 0.65, cachedDocTop - 24);
+      const endOffset = Math.min(vh * 0.82, cachedStartOffset + cachedHeight * 0.65);
+      cachedTotalTravel = Math.max(120, cachedHeight - Math.max(0, endOffset - cachedStartOffset));
+    }
+
+    function computeTarget() {
+      if (window.innerWidth < 768) return;
+      const rectTop = cachedDocTop - window.scrollY;
+      const raw = (cachedStartOffset - rectTop) / cachedTotalTravel;
+      target = Math.max(0, Math.min(1, raw));
+    }
+
+    function tick(now: number) {
+      rafId = 0;
+      const dt = lastTime > 0 ? Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000)) : 1 / 60;
+      lastTime = now;
+      const alpha = 1 - Math.exp(-dt * 18);
+      current += (target - current) * alpha;
+      const done = Math.abs(target - current) < 0.0004;
+      if (done) {
+        current = target;
+        lastTime = 0;
+      }
+      updatePlane(current);
+      if (!done) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function onScroll() {
+      computeTarget();
+      if (!rafId && Math.abs(target - current) >= 0.0004) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function onResize() {
+      syncGeometry();
+      onScroll();
+    }
+
+    syncGeometry();
+    computeTarget();
+    current = target;
+    updatePlane(current);
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [corridorSize]);
+
+  // Lightweight scrollspy for header navigation indicator (cached section tops -> 0 layout reads on scroll)
+  useEffect(() => {
+    let sectionTops: { id: LandingSectionId; top: number }[] = [];
+
+    function syncSectionTops() {
+      const next: { id: LandingSectionId; top: number }[] = [];
+      for (const item of LANDING_NAV_ITEMS) {
+        const el = document.getElementById(item.id);
+        if (el) {
+          next.push({ id: item.id, top: el.getBoundingClientRect().top + window.scrollY });
+        }
+      }
+      sectionTops = next;
+    }
+
+    function updateActiveNav() {
+      if (sectionTops.length === 0) return;
+      const lock = navLockRef.current;
+      if (lock && performance.now() < lock.until) return;
+      navLockRef.current = null;
+
+      const vh = window.innerHeight || 800;
+      const triggerY = window.scrollY + Math.min(220, vh * 0.28) + 64;
+      const atBottom = window.scrollY + vh >= document.documentElement.scrollHeight - 24;
+
+      let matched: LandingSectionId | null = null;
+      if (atBottom && sectionTops.length > 0) {
+        matched = sectionTops[sectionTops.length - 1].id;
+      } else {
+        for (const sec of sectionTops) {
+          if (triggerY >= sec.top) matched = sec.id;
+        }
+      }
+      setActiveNav((prev) => (prev === matched ? prev : matched));
+    }
+
+    function cancelNavLock() {
+      navLockRef.current = null;
+    }
+
+    syncSectionTops();
+    updateActiveNav();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' && document.body
+        ? new ResizeObserver(() => {
+            syncSectionTops();
+            updateActiveNav();
+          })
+        : null;
+    if (ro && document.body) ro.observe(document.body);
+
+    window.addEventListener('scroll', updateActiveNav, { passive: true });
+    window.addEventListener('resize', syncSectionTops, { passive: true });
+    window.addEventListener('wheel', cancelNavLock, { passive: true });
+    window.addEventListener('touchstart', cancelNavLock, { passive: true });
+
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('scroll', updateActiveNav);
+      window.removeEventListener('resize', syncSectionTops);
+      window.removeEventListener('wheel', cancelNavLock);
+      window.removeEventListener('touchstart', cancelNavLock);
+    };
+  }, []);
+
+  const handleSectionClick = useCallback(
+    (e: MouseEvent<HTMLAnchorElement>, targetId: string, navKey?: LandingSectionId) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      e.preventDefault();
+
+      const key =
+        navKey ??
+        (targetId === 'preview'
+          ? 'how-it-works'
+          : (targetId as LandingSectionId));
+      navLockRef.current = { target: key, until: performance.now() + 850 };
+      setActiveNav(key);
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 64);
+      window.scrollTo({ top: targetTop, behavior: reduced ? 'auto' : 'smooth' });
+      window.history.replaceState(null, '', `#${targetId}`);
+    },
+    [],
+  );
+
   const s1Visible = Boolean(visibleStages[0]);
   const s2Visible = Boolean(visibleStages[1]);
   const s3Visible = Boolean(visibleStages[2]);
   const s4Visible = Boolean(visibleStages[3]);
-  const flightPathD = buildFlightPath(corridorSize.w, corridorSize.h);
+  const flightPathD = useMemo(
+    () => buildFlightPath(corridorSize.w, corridorSize.h),
+    [corridorSize.w, corridorSize.h],
+  );
 
   const cardSurfaceClass =
     'rounded-2xl bg-surface border border-line cp-card-elevated overflow-hidden';
@@ -305,18 +685,37 @@ export function LandingPage() {
           </Link>
 
           <nav
+            ref={navIndicator.containerRef}
             aria-label="Primary"
-            className="hidden md:flex items-center gap-6 text-xs text-muted md:absolute md:left-1/2 md:-translate-x-1/2"
+            className="hidden md:flex items-center gap-6 text-xs md:absolute md:left-1/2 md:-translate-x-1/2"
           >
-            <a href="#how-it-works" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
-              Features
-            </a>
-            <a href="#pricing" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
-              Pricing
-            </a>
-            <a href="#faq" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
-              FAQ
-            </a>
+            {LANDING_NAV_ITEMS.map((item) => {
+              const isActive = activeNav === item.id;
+              return (
+                <a
+                  key={item.id}
+                  ref={navIndicator.registerTab(item.id)}
+                  href={`#${item.id}`}
+                  aria-current={isActive ? 'location' : undefined}
+                  onClick={(e) => handleSectionClick(e, item.id, item.id)}
+                  className={cn(
+                    'pressable relative py-1.5 px-1 whitespace-nowrap transition-colors duration-150',
+                    isActive ? 'text-ink' : 'text-muted hover:text-ink',
+                  )}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+            <span
+              aria-hidden="true"
+              data-ready={navIndicator.ready ? 'true' : 'false'}
+              style={{
+                clipPath: navIndicator.underlineClipPath ?? 'inset(0px 100% 0px 0px)',
+                opacity: activeNav && navIndicator.underlineClipPath ? 1 : 0,
+              }}
+              className="cp-tab-indicator pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-ink rounded-full"
+            />
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
@@ -384,28 +783,14 @@ export function LandingPage() {
             className="pointer-events-none hidden md:block absolute inset-y-8 left-1/2 -translate-x-1/2 w-[120px] z-10"
           >
             <svg
+              ref={trailSvgRef}
               viewBox={`0 0 ${corridorSize.w} ${corridorSize.h}`}
               width={corridorSize.w}
               height={corridorSize.h}
-              className="w-full h-full overflow-visible"
+              style={{ clipPath: 'inset(0px 0px 100% 0px)' }}
+              className="w-full h-full overflow-visible will-change-[clip-path]"
             >
-              <defs>
-                {/* Mask reveals the airy dashed trail ONLY behind the paper plane's tail */}
-                <mask id="cpTrailRevealDesktop">
-                  <path
-                    ref={pathRef}
-                    d={flightPathD}
-                    fill="none"
-                    stroke="white"
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    strokeDasharray={Math.ceil(corridorSize.h * 1.35)}
-                    strokeDashoffset={Math.ceil(corridorSize.h * 1.35)}
-                  />
-                </mask>
-              </defs>
-
-              {/* Soft, uniform airy dashed contrail — appears only where the plane has flown */}
+              {/* Soft, uniform airy dashed contrail — clipped smoothly on the GPU behind the plane */}
               <path
                 d={flightPathD}
                 fill="none"
@@ -414,7 +799,6 @@ export function LandingPage() {
                 strokeWidth="1.4"
                 strokeDasharray="4 6"
                 strokeLinecap="round"
-                mask="url(#cpTrailRevealDesktop)"
               />
             </svg>
 
@@ -581,151 +965,7 @@ export function LandingPage() {
               )}
               style={{ transitionTimingFunction: 'var(--ease-out)' }}
             >
-              <div className={cn(cardSurfaceClass, 'order-2 md:order-1 md:mr-4 text-xs')}>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'w-2 h-2 rounded-full transition-colors duration-300',
-                        collected ? 'bg-good' : 'bg-critical',
-                      )}
-                    />
-                    <span className="font-medium text-ink tabular">
-                      Lowest: {formatUsd(lowVal)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCollected((v) => !v)}
-                    className={cn(
-                      'pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium',
-                      collected
-                        ? 'border-good/40 bg-good/10 text-good'
-                        : 'border-line bg-canvas text-ink hover:border-ink/35',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'w-3 h-3 rounded flex items-center justify-center border transition-colors',
-                        collected ? 'border-[#059669] bg-[#059669] text-white' : 'border-muted',
-                      )}
-                    >
-                      {collected && <Check className="w-2 h-2" strokeWidth={2.5} />}
-                    </span>
-                    Collect INV-1042 (+$14k)
-                  </button>
-                </div>
-
-                <div className="p-4 sm:p-5 dot-grid bg-canvas/35">
-                  <svg
-                    viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-                    className="w-full h-auto select-none"
-                    role="img"
-                    aria-label="13-week cash flow forecast"
-                  >
-                    <defs>
-                      <linearGradient id="cpPlaneArea" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={curveColor} stopOpacity="0.16" />
-                        <stop offset="100%" stopColor={curveColor} stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-
-                    <line
-                      x1={PAD_X}
-                      y1={bufferY}
-                      x2={CHART_W - PAD_RIGHT}
-                      y2={bufferY}
-                      stroke="var(--warning)"
-                      strokeOpacity="0.5"
-                      strokeDasharray="3 4"
-                      strokeWidth="1"
-                    />
-                    <line
-                      x1={PAD_X}
-                      y1={zeroY}
-                      x2={CHART_W - PAD_RIGHT}
-                      y2={zeroY}
-                      stroke="var(--text-muted)"
-                      strokeOpacity="0.3"
-                      strokeWidth="1"
-                    />
-                    {[
-                      { y: valueToY(30000), label: '$30k', color: 'var(--text-muted)' },
-                      { y: zeroY, label: '$0', color: 'var(--text-muted)' },
-                      { y: valueToY(-10000), label: '-$10k', color: 'var(--text-muted)' },
-                    ].map((t) => (
-                      <text
-                        key={t.label}
-                        x={PAD_X - 7}
-                        y={t.y + 4}
-                        textAnchor="end"
-                        fill={t.color}
-                        className="text-[14px] md:text-[11px]"
-                      >
-                        {t.label}
-                      </text>
-                    ))}
-                    <text
-                      x={CHART_W - PAD_RIGHT - 2}
-                      y={bufferY - 5}
-                      textAnchor="end"
-                      fill="var(--warning)"
-                      className="text-[13px] md:text-[11px] font-medium"
-                    >
-                      Buf $5k
-                    </text>
-                    <path d={buildAreaPath(displayPoints)} fill="url(#cpPlaneArea)" />
-                    <path
-                      d={buildLinePath(displayPoints)}
-                      fill="none"
-                      stroke={curveColor}
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{ transition: 'stroke 260ms ease' }}
-                    />
-                    {displayPoints.map((v, i) => {
-                      const cx = indexToX(i);
-                      const cy = valueToY(v);
-                      const isDip = i === 5;
-                      return (
-                        <g key={WEEK_LABELS[i]}>
-                          {isDip && (
-                            <circle
-                              cx={cx}
-                              cy={cy}
-                              r="6.5"
-                              fill={curveColor}
-                              fillOpacity="0.18"
-                              style={{ transition: 'fill 260ms ease' }}
-                            />
-                          )}
-                          <circle
-                            cx={cx}
-                            cy={cy}
-                            r={isDip ? 3.5 : 1.8}
-                            fill={isDip ? curveColor : 'var(--bg-surface)'}
-                            stroke={curveColor}
-                            strokeWidth="1.5"
-                            style={{ transition: 'fill 260ms ease, stroke 260ms ease' }}
-                          />
-                          {i % 3 === 0 && (
-                            <text
-                              x={cx}
-                              y={CHART_H - 4}
-                              textAnchor="middle"
-                              fill="var(--text-muted)"
-                              className="text-[14px] md:text-[11px]"
-                            >
-                              {WEEK_LABELS[i]}
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
-                  </svg>
-                </div>
-              </div>
+              <Stage2ForecastCard surfaceClass={cardSurfaceClass} />
 
               <div className="hidden md:block md:order-2" />
 
@@ -990,13 +1230,17 @@ export function LandingPage() {
             <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
               {FAQ_ITEMS.map((item, idx) => {
                 const isOpen = openFaq === idx;
+                const btnId = `faq-btn-${idx}`;
+                const panelId = `faq-panel-${idx}`;
                 return (
                   <div key={item.q}>
                     <button
+                      id={btnId}
                       type="button"
                       aria-expanded={isOpen}
+                      aria-controls={panelId}
                       onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 active:bg-canvas/80 transition-colors"
+                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 active:bg-canvas/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/25 transition-colors"
                     >
                       <span className="text-[13px] font-medium text-ink leading-snug">
                         {item.q}
@@ -1009,9 +1253,15 @@ export function LandingPage() {
                         strokeWidth={1.6}
                       />
                     </button>
-                    <div className="cp-collapse" data-open={isOpen ? 'true' : 'false'}>
+                    <div
+                      id={panelId}
+                      role="region"
+                      aria-labelledby={btnId}
+                      className="cp-collapse"
+                      data-open={isOpen ? 'true' : 'false'}
+                    >
                       <div className="cp-collapse-inner">
-                        <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed">
+                        <div className="px-5 sm:px-6 pb-4 text-xs sm:text-[13px] text-ink-2 leading-relaxed max-w-[62ch]">
                           {item.a}
                         </div>
                       </div>
@@ -1065,22 +1315,38 @@ export function LandingPage() {
               <div className="font-medium text-ink">Product</div>
               <ul className="space-y-0.5 text-muted">
                 <li>
-                  <a href="#how-it-works" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <a
+                    href="#how-it-works"
+                    onClick={(e) => handleSectionClick(e, 'how-it-works', 'how-it-works')}
+                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                  >
                     Statement import
                   </a>
                 </li>
                 <li>
-                  <a href="#preview" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <a
+                    href="#preview"
+                    onClick={(e) => handleSectionClick(e, 'preview', 'how-it-works')}
+                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                  >
                     Cash flow forecast
                   </a>
                 </li>
                 <li>
-                  <a href="#pricing" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <a
+                    href="#pricing"
+                    onClick={(e) => handleSectionClick(e, 'pricing', 'pricing')}
+                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                  >
                     Plans &amp; pricing
                   </a>
                 </li>
                 <li>
-                  <a href="#faq" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <a
+                    href="#faq"
+                    onClick={(e) => handleSectionClick(e, 'faq', 'faq')}
+                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                  >
                     Common questions
                   </a>
                 </li>

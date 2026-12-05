@@ -2,7 +2,7 @@
 
 import * as Popover from '@radix-ui/react-popover';
 import { Download } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -22,12 +22,18 @@ import { cn } from '@/lib/utils';
 import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
 import { Money } from '@/components/ui/money';
 
+interface HorizonCacheState {
+  key: string;
+  map: Partial<Record<28 | 91 | 182, ForecastResponse>>;
+}
+
 interface CashFlowViewProps {
   orgId: string;
   currency: string;
   accounts: BankAccount[];
   refreshKey: number;
   canManageOrg?: boolean;
+  sharedBaselineCacheRef?: MutableRefObject<HorizonCacheState>;
   onOrgUpdated?: (org: Org) => void;
   onNavigateTab: (tab: 'cash' | 'transactions' | 'bills' | 'accounts') => void;
   onNavigateBills?: (sub: 'ap' | 'ar') => void;
@@ -70,14 +76,24 @@ export function CashFlowView({
   accounts,
   refreshKey,
   canManageOrg = true,
+  sharedBaselineCacheRef,
   onOrgUpdated,
   onNavigateTab,
   onNavigateBills,
 }: CashFlowViewProps) {
-  const [forecast, setForecast] = useState<ForecastResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const localBaselineCacheRef = useRef<HorizonCacheState>({ key: '', map: {} });
+  const baselineCacheRef = sharedBaselineCacheRef ?? localBaselineCacheRef;
+  const cacheKey = `${orgId}:${refreshKey}`;
   const [horizonDays, setHorizonDays] = useState<28 | 91 | 182>(91);
+  const [forecast, setForecast] = useState<ForecastResponse | null>(() => {
+    const cache = baselineCacheRef.current;
+    return cache.key === cacheKey ? (cache.map[91] ?? null) : null;
+  });
+  const [loading, setLoading] = useState(() => {
+    const cache = baselineCacheRef.current;
+    return !(cache.key === cacheKey && cache.map[91]);
+  });
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showScenario, setShowScenario] = useState(false);
   const [showWeeklyTable, setShowWeeklyTable] = useState(true);
   const [bufferOpen, setBufferOpen] = useState(false);
@@ -89,9 +105,10 @@ export function CashFlowView({
   const [addMonthly, setAddMonthly] = useState('');
   const [spendCutPct, setSpendCutPct] = useState(0);
   const forecastSeqRef = useRef(0);
-  const baselineCacheRef = useRef<{
+  const scenarioAbortRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef<{
     key: string;
-    map: Partial<Record<28 | 91 | 182, ForecastResponse>>;
+    map: Partial<Record<28 | 91 | 182, Promise<ForecastResponse>>>;
   }>({ key: '', map: {} });
   const scenarioRef = useRef<HTMLDivElement>(null);
   const gradientId = useId();
@@ -100,9 +117,36 @@ export function CashFlowView({
     radius: 6,
   });
 
-  const safeMonthly = Math.max(0, Number(addMonthly) || 0);
+  const parsedMonthly = Number(addMonthly);
+  const safeMonthly = Number.isFinite(parsedMonthly) && parsedMonthly > 0 ? parsedMonthly : 0;
   const hasScenario = collectIds.length > 0 || safeMonthly > 0 || spendCutPct > 0;
-  const cacheKey = `${orgId}:${refreshKey}`;
+
+  const getOrStartBaseline = useCallback(
+    (days: 28 | 91 | 182, keyAtStart: string): Promise<ForecastResponse> => {
+      if (inFlightRef.current.key !== keyAtStart) {
+        inFlightRef.current = { key: keyAtStart, map: {} };
+      }
+      const existing = inFlightRef.current.map[days];
+      if (existing) return existing;
+
+      const req = api
+        .getForecast(orgId, days)
+        .then((res) => {
+          if (baselineCacheRef.current.key === keyAtStart) {
+            baselineCacheRef.current.map[days] = res;
+          }
+          return res;
+        })
+        .finally(() => {
+          if (inFlightRef.current.key === keyAtStart) {
+            delete inFlightRef.current.map[days];
+          }
+        });
+      inFlightRef.current.map[days] = req;
+      return req;
+    },
+    [orgId, baselineCacheRef],
+  );
 
   const prefetchOtherHorizons = useCallback(
     (loadedHorizon: 28 | 91 | 182, keyAtStart: string) => {
@@ -110,19 +154,12 @@ export function CashFlowView({
         (d) => d !== loadedHorizon && !baselineCacheRef.current.map[d],
       );
       for (const d of others) {
-        void api
-          .getForecast(orgId, d)
-          .then((res) => {
-            if (baselineCacheRef.current.key === keyAtStart) {
-              baselineCacheRef.current.map[d] = res;
-            }
-          })
-          .catch(() => {
-            // Silent best-effort prefetch
-          });
+        void getOrStartBaseline(d, keyAtStart).catch(() => {
+          // Silent best-effort prefetch
+        });
       }
     },
-    [orgId],
+    [baselineCacheRef, getOrStartBaseline],
   );
 
   const loadForecast = useCallback(async () => {
@@ -132,6 +169,8 @@ export function CashFlowView({
 
     if (!hasScenario && baselineCacheRef.current.map[horizonDays]) {
       const cached = baselineCacheRef.current.map[horizonDays]!;
+      scenarioAbortRef.current?.abort();
+      scenarioAbortRef.current = null;
       forecastSeqRef.current += 1;
       setForecast(cached);
       setLoadError(null);
@@ -141,16 +180,23 @@ export function CashFlowView({
     }
 
     const seq = ++forecastSeqRef.current;
+    scenarioAbortRef.current?.abort();
+    const controller = hasScenario ? new AbortController() : null;
+    scenarioAbortRef.current = controller;
     setLoading(true);
     try {
       const res = hasScenario
-        ? await api.simulateScenario(orgId, {
-            horizon_days: horizonDays,
-            collect_invoice_ids: collectIds,
-            add_monthly_outflow: String(safeMonthly),
-            spend_cut_pct: String(spendCutPct),
-          })
-        : await api.getForecast(orgId, horizonDays);
+        ? await api.simulateScenario(
+            orgId,
+            {
+              horizon_days: horizonDays,
+              collect_invoice_ids: collectIds,
+              add_monthly_outflow: String(safeMonthly),
+              spend_cut_pct: String(spendCutPct),
+            },
+            controller?.signal,
+          )
+        : await getOrStartBaseline(horizonDays, cacheKey);
       if (seq === forecastSeqRef.current) {
         if (!hasScenario && baselineCacheRef.current.key === cacheKey) {
           baselineCacheRef.current.map[horizonDays] = res;
@@ -160,6 +206,7 @@ export function CashFlowView({
         setLoadError(null);
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       if (seq === forecastSeqRef.current) {
         const msg = err instanceof Error ? err.message : 'Could not load forecast';
         setLoadError(msg);
@@ -170,24 +217,53 @@ export function CashFlowView({
         setLoading(false);
       }
     }
-  }, [orgId, cacheKey, horizonDays, hasScenario, collectIds, safeMonthly, spendCutPct, prefetchOtherHorizons]);
+  }, [
+    orgId,
+    cacheKey,
+    horizonDays,
+    hasScenario,
+    collectIds,
+    safeMonthly,
+    spendCutPct,
+    baselineCacheRef,
+    getOrStartBaseline,
+    prefetchOtherHorizons,
+  ]);
 
   useEffect(() => {
     if (!hasScenario && baselineCacheRef.current.key === cacheKey && baselineCacheRef.current.map[horizonDays]) {
+      scenarioAbortRef.current?.abort();
+      scenarioAbortRef.current = null;
+      forecastSeqRef.current += 1;
       setForecast(baselineCacheRef.current.map[horizonDays]!);
       setLoadError(null);
       setLoading(false);
+      prefetchOtherHorizons(horizonDays, cacheKey);
       return;
     }
     if (!hasScenario) {
       void loadForecast();
-      return;
+      return () => {
+        scenarioAbortRef.current?.abort();
+      };
     }
     const t = setTimeout(() => {
       void loadForecast();
     }, 120);
-    return () => clearTimeout(t);
-  }, [loadForecast, cacheKey, horizonDays, hasScenario]);
+    return () => {
+      clearTimeout(t);
+      scenarioAbortRef.current?.abort();
+    };
+  }, [loadForecast, cacheKey, horizonDays, hasScenario, baselineCacheRef, prefetchOtherHorizons]);
+
+  useEffect(() => {
+    if (!forecast) return;
+    const validIds = new Set(forecast.open_invoices.map((i) => i.id));
+    setCollectIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [forecast]);
 
   function handleSelectHorizon(nextHorizon: 28 | 91 | 182) {
     if (nextHorizon === horizonDays) return;
@@ -202,6 +278,40 @@ export function CashFlowView({
     }
     setHorizonDays(nextHorizon);
   }
+
+  const safetyBuffer = Number(forecast?.safety_buffer ?? 0) || 0;
+  const chartData = useMemo(
+    () =>
+      forecast
+        ? forecast.baseline.weeks.map((bw, idx) => {
+            const sw = forecast.scenario?.weeks[idx];
+            return {
+              label: `Wk ${bw.week_number}`,
+              date: bw.end_date,
+              baseline: Number(bw.closing),
+              active: sw ? Number(sw.closing) : Number(bw.closing),
+              inflows: sw ? sw.inflows : bw.inflows,
+              outflows: sw ? sw.outflows : bw.outflows,
+              events: (sw ? sw.events : bw.events).join(', '),
+            };
+          })
+        : [],
+    [forecast],
+  );
+
+  const { domainMin, domainMax, ticks: yTicks, yAxisWidth } = useMemo(() => {
+    const allChartVals = chartData.flatMap((d) => [d.baseline, d.active]);
+    const maxChartVal = Math.max(0, safetyBuffer, ...allChartVals);
+    const minChartVal = Math.min(0, ...allChartVals);
+    const scale = computeNiceScale(minChartVal, maxChartVal);
+    const maxTickChars = Math.max(
+      ...scale.ticks.map((t) => formatMoney(t, currency, { compact: true }).length),
+    );
+    return {
+      ...scale,
+      yAxisWidth: Math.min(72, Math.max(40, Math.round(maxTickChars * 6.8) + 8)),
+    };
+  }, [chartData, safetyBuffer, currency]);
 
   if (loading && !forecast) {
     return (
@@ -239,7 +349,6 @@ export function CashFlowView({
   }
 
   const activeCurve = forecast.scenario ?? forecast.baseline;
-  const safetyBuffer = Number(forecast.safety_buffer) || 0;
   const openArTotal = forecast.open_invoices.reduce(
     (sum, inv) => sum + (Number(inv.remaining_amount) || 0),
     0,
@@ -248,28 +357,6 @@ export function CashFlowView({
   const warningCount =
     forecast.data_quality_warnings.open_review_batches +
     forecast.data_quality_warnings.stale_accounts.length;
-
-  const chartData = forecast.baseline.weeks.map((bw, idx) => {
-    const sw = forecast.scenario?.weeks[idx];
-    return {
-      label: `Wk ${bw.week_number}`,
-      date: bw.end_date,
-      baseline: Number(bw.closing),
-      active: sw ? Number(sw.closing) : Number(bw.closing),
-      inflows: sw ? sw.inflows : bw.inflows,
-      outflows: sw ? sw.outflows : bw.outflows,
-      events: (sw ? sw.events : bw.events).join(', '),
-    };
-  });
-
-  const allChartVals = chartData.flatMap((d) => [d.baseline, d.active]);
-  const maxChartVal = Math.max(0, safetyBuffer, ...allChartVals);
-  const minChartVal = Math.min(0, ...allChartVals);
-  const { domainMin, domainMax, ticks: yTicks } = computeNiceScale(minChartVal, maxChartVal);
-  const maxTickChars = Math.max(
-    ...yTicks.map((t) => formatMoney(t, currency, { compact: true }).length),
-  );
-  const yAxisWidth = Math.min(72, Math.max(40, Math.round(maxTickChars * 6.8) + 8));
   const endingBalance = activeCurve.weeks[activeCurve.weeks.length - 1]?.closing;
   const lowestBalanceNum = Number(activeCurve.lowest_balance);
   const minWeeklyEnd = chartData.length > 0 ? Math.min(...chartData.map((d) => d.active)) : lowestBalanceNum;
@@ -673,7 +760,8 @@ export function CashFlowView({
                 value={addMonthly}
                 onChange={(e) => {
                   const v = e.target.value;
-                  if (v === '' || Number(v) >= 0) setAddMonthly(v);
+                  const parsed = Number(v);
+                  if (v === '' || (Number.isFinite(parsed) && parsed >= 0)) setAddMonthly(v);
                 }}
                 className="cp-input w-full px-2.5 py-1.5 rounded-lg bg-surface tabular text-ink"
               />
@@ -744,6 +832,8 @@ export function CashFlowView({
               type="button"
               onClick={() => {
                 const header = 'Week,Start,End,Opening,Inflows,Outflows,Closing,Events';
+                const csvCell = (raw: string) =>
+                  `"${raw.replace(/^([\s]*[=+\-@]|[\t\r\n])/, "'$1").replace(/"/g, '""')}"`;
                 const rows = activeCurve.weeks.map((wk) =>
                   [
                     `Wk ${wk.week_number}`,
@@ -753,7 +843,7 @@ export function CashFlowView({
                     wk.inflows,
                     wk.outflows,
                     wk.closing,
-                    `"${wk.events.join('; ').replace(/"/g, '""')}"`,
+                    csvCell(wk.events.join('; ')),
                   ].join(','),
                 );
                 const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });

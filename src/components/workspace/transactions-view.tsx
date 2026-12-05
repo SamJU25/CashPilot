@@ -1,29 +1,16 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BankAccount, type TransactionItem, type TransactionList } from '@/lib/api';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/ui/select-field';
-import { formatShortDate } from '@/lib/format';
+import { formatShortDate, TRANSACTION_CATEGORIES } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-const CATEGORIES = [
-  'Sales',
-  'Payroll',
-  'Rent',
-  'Tax',
-  'Software',
-  'Supplies',
-  'Utilities',
-  'Marketing',
-  'Travel',
-  'General',
-  'Transfer',
-  'Uncategorized',
-];
+const CATEGORIES: string[] = [...TRANSACTION_CATEGORIES];
 const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c, label: c }));
 
 interface TransactionsViewProps {
@@ -58,7 +45,14 @@ export function TransactionsView({
   const loadSeqRef = useRef(0);
   const didMountSearchRef = useRef(false);
 
-  const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
+  const accountOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All accounts' },
+      ...accounts.map((a) => ({ value: a.id, label: a.name })),
+    ],
+    [accounts],
+  );
 
   useEffect(() => {
     if (!didMountSearchRef.current) {
@@ -107,6 +101,9 @@ export function TransactionsView({
       }
     }
   }, [orgId, accountId, category, debouncedQuery, hideTransfers, page]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     void load();
@@ -169,7 +166,7 @@ export function TransactionsView({
       if (canApplyToVendor) {
         toast.success(`Updated matching ${counterpartyKey} rows to ${newCat}`);
         if (leavesFilteredCategory) {
-          await load();
+          await loadRef.current();
         }
       } else {
         toast.success(`Updated to ${newCat}`, {
@@ -186,7 +183,7 @@ export function TransactionsView({
                   setSelectedTx((curr) =>
                     curr && curr.id === tx.id ? { ...curr, category: prevCat } : curr,
                   );
-                  await load();
+                  await loadRef.current();
                 } catch (undoErr) {
                   toast.error(undoErr instanceof Error ? undoErr.message : 'Could not undo change');
                 } finally {
@@ -202,7 +199,7 @@ export function TransactionsView({
       setSelectedTx((curr) =>
         curr && matchesTarget(curr) ? { ...curr, category: prevCat } : curr,
       );
-      void load();
+      void loadRef.current();
     } finally {
       setTxBusy(tx.id, false);
     }
@@ -250,10 +247,7 @@ export function TransactionsView({
             }}
             ariaLabel="Filter by account"
             className="w-full sm:w-auto h-9 min-h-[36px] py-1.5 bg-surface"
-            options={[
-              { value: 'all', label: 'All accounts' },
-              ...accounts.map((a) => ({ value: a.id, label: a.name })),
-            ]}
+            options={accountOptions}
           />
 
           <SelectField
@@ -653,7 +647,7 @@ export function TransactionsView({
                           });
                           setSelectedTx(updated);
                           toast.success(nextVal ? 'Marked as internal transfer' : 'Marked as operating transaction');
-                          await load();
+                          await loadRef.current();
                         } catch (err) {
                           toast.error(err instanceof Error ? err.message : 'Could not update transfer flag');
                         } finally {

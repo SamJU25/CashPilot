@@ -133,8 +133,31 @@ export function StatementImportModal({
   async function handleFileSelect(picked: File | null) {
     if (!picked) return;
     const lowerName = picked.name.toLowerCase();
-    if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.txt') && !lowerName.endsWith('.pdf')) {
+    const isPdf = lowerName.endsWith('.pdf');
+    const isSpreadsheetText = lowerName.endsWith('.csv') || lowerName.endsWith('.txt');
+    if (!isPdf && !isSpreadsheetText) {
       toast.error('Please upload a CSV, TXT, or PDF statement');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    const allowedMimes = new Set(
+      isPdf
+        ? ['application/pdf']
+        : ['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/csv', ''],
+    );
+    if (picked.type && !allowedMimes.has(picked.type)) {
+      toast.error('Unsupported file type. Upload a valid CSV, TXT, or PDF statement.');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    if (picked.size <= 0) {
+      toast.error('Selected file is empty');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    const MAX_STATEMENT_BYTES = 10 * 1024 * 1024;
+    if (picked.size > MAX_STATEMENT_BYTES) {
+      toast.error('File exceeds 10 MB limit');
       if (fileRef.current) fileRef.current.value = '';
       return;
     }

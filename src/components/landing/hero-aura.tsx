@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 const GRID_STEP = 22;
+const HALF_STEP = GRID_STEP / 2;
 const BASE_RADIUS = 1.05;
 const WELL_RADIUS = 190;
 const WELL_RADIUS_SQ = WELL_RADIUS * WELL_RADIUS;
+const CLIP_RADIUS = WELL_RADIUS + BASE_RADIUS + 2;
+const CLIP_RADIUS_SQ = CLIP_RADIUS * CLIP_RADIUS;
 const TWO_PI = Math.PI * 2;
 const BASE_DOT_FILL = 'rgba(9, 9, 11, 0.14)';
 
@@ -49,6 +52,8 @@ export function HeroAura() {
     let dpr = 1;
     let rafId = 0;
     let lastTime = 0;
+    let dotPattern: CanvasPattern | null = null;
+    const canTransformPattern = typeof DOMMatrix !== 'undefined';
 
     // Frame-rate independent lagged pointer state for weighted inertia
     let targetX = 0;
@@ -59,6 +64,27 @@ export function HeroAura() {
     let weight = 0;
     let initializedCursor = false;
 
+    const rebuildPattern = () => {
+      if (!canTransformPattern) {
+        dotPattern = null;
+        return;
+      }
+      const tile = document.createElement('canvas');
+      tile.width = Math.max(1, Math.round(GRID_STEP * dpr));
+      tile.height = Math.max(1, Math.round(GRID_STEP * dpr));
+      const tctx = tile.getContext('2d');
+      if (!tctx) {
+        dotPattern = null;
+        return;
+      }
+      tctx.scale(dpr, dpr);
+      tctx.fillStyle = BASE_DOT_FILL;
+      tctx.beginPath();
+      tctx.arc(HALF_STEP, HALF_STEP, BASE_RADIUS, 0, TWO_PI);
+      tctx.fill();
+      dotPattern = ctx.createPattern(tile, 'repeat');
+    };
+
     const resize = () => {
       width = Math.max(1, window.innerWidth);
       height = Math.max(1, window.innerHeight);
@@ -66,74 +92,105 @@ export function HeroAura() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      rebuildPattern();
       draw();
     };
 
-    const draw = () => {
-      ctx.clearRect(0, 0, width, height);
+    const drawFallbackGrid = (offsetX: number, scrollPhaseY: number) => {
       const cols = Math.ceil(width / GRID_STEP) + 2;
       const rows = Math.ceil(height / GRID_STEP) + 2;
-      const offsetX = (width % GRID_STEP) / 2;
-      const scrollPhaseY = ((window.scrollY % GRID_STEP) + GRID_STEP) % GRID_STEP;
-
-      const hasWell = weight > 0.005;
-      const wellMinX = curX - WELL_RADIUS;
-      const wellMaxX = curX + WELL_RADIUS;
-      const wellMinY = curY - WELL_RADIUS;
-      const wellMaxY = curY + WELL_RADIUS;
-
-      // Batch all undisturbed background dots into a single GPU path + fill call
       ctx.fillStyle = BASE_DOT_FILL;
       ctx.beginPath();
-      const activeDots: Array<{ ox: number; oy: number; dx: number; dy: number; distSq: number }> = [];
-
       for (let r = -1; r < rows; r++) {
         const oy = r * GRID_STEP - scrollPhaseY;
         if (oy < -GRID_STEP || oy > height + GRID_STEP) continue;
-        const inWellY = hasWell && oy >= wellMinY && oy <= wellMaxY;
-
         for (let c = 0; c < cols; c++) {
           const ox = offsetX + c * GRID_STEP;
-          if (inWellY && ox >= wellMinX && ox <= wellMaxX) {
-            const dx = curX - ox;
-            const dy = curY - oy;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < WELL_RADIUS_SQ && distSq > 0.0001) {
-              activeDots.push({ ox, oy, dx, dy, distSq });
-              continue;
-            }
-          }
           ctx.moveTo(ox + BASE_RADIUS, oy);
           ctx.arc(ox, oy, BASE_RADIUS, 0, TWO_PI);
         }
       }
       ctx.fill();
+    };
 
-      // Render only the ~250 dots inside the cursor gravity well individually
-      if (activeDots.length > 0) {
-        for (let i = 0; i < activeDots.length; i++) {
-          const item = activeDots[i];
-          const d = Math.sqrt(item.distSq);
-          const norm = 1 - d / WELL_RADIUS;
-          const influence = norm * norm * weight;
-          const pull = influence * 7.5;
-          const drawX = item.ox + (item.dx / d) * pull;
-          const drawY = item.oy + (item.dy / d) * pull;
-          const radius = BASE_RADIUS + influence * 1.45;
-          const dotAlpha = 0.14 + influence * 0.48;
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+      const offsetX = (width % GRID_STEP) / 2;
+      const scrollPhaseY = ((window.scrollY % GRID_STEP) + GRID_STEP) % GRID_STEP;
+      const hasWell = weight > 0.005;
 
-          const emeraldBias = Math.min(1, Math.max(0, item.ox / Math.max(1, width)));
-          const targetR = 30 - emeraldBias * 14;
-          const targetG = 58 + emeraldBias * 42;
-          const targetB = 95 - emeraldBias * 10;
-          const red = Math.round(9 + (targetR - 9) * influence);
-          const green = Math.round(9 + (targetG - 9) * influence);
-          const blue = Math.round(11 + (targetB - 11) * influence);
-
-          ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${dotAlpha.toFixed(3)})`;
+      // Fast path: blit pre-rendered 22x22 tile pattern in a single GPU fillRect (cut out well if active)
+      if (dotPattern && typeof dotPattern.setTransform === 'function') {
+        dotPattern.setTransform(
+          new DOMMatrix()
+            .translate(offsetX - HALF_STEP, -scrollPhaseY - HALF_STEP)
+            .scale(1 / dpr),
+        );
+        ctx.fillStyle = dotPattern;
+        if (hasWell) {
+          ctx.save();
           ctx.beginPath();
-          ctx.arc(drawX, drawY, radius, 0, TWO_PI);
-          ctx.fill();
+          ctx.rect(0, 0, width, height);
+          ctx.arc(curX, curY, CLIP_RADIUS, 0, TWO_PI, true);
+          ctx.clip('evenodd');
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        } else {
+          ctx.fillRect(0, 0, width, height);
+        }
+      } else {
+        drawFallbackGrid(offsetX, scrollPhaseY);
+      }
+
+      // Render only the ~18x18 grid points inside the active gravity well bounding box
+      if (hasWell) {
+        const cStart = Math.max(0, Math.floor((curX - CLIP_RADIUS - offsetX) / GRID_STEP));
+        const cEnd = Math.min(Math.ceil(width / GRID_STEP) + 1, Math.ceil((curX + CLIP_RADIUS - offsetX) / GRID_STEP));
+        const rStart = Math.max(-1, Math.floor((curY - CLIP_RADIUS + scrollPhaseY) / GRID_STEP));
+        const rEnd = Math.min(Math.ceil(height / GRID_STEP) + 1, Math.ceil((curY + CLIP_RADIUS + scrollPhaseY) / GRID_STEP));
+
+        for (let r = rStart; r <= rEnd; r++) {
+          const oy = r * GRID_STEP - scrollPhaseY;
+          if (oy < -GRID_STEP || oy > height + GRID_STEP) continue;
+          const dy = curY - oy;
+          const dySq = dy * dy;
+
+          for (let c = cStart; c <= cEnd; c++) {
+            const ox = offsetX + c * GRID_STEP;
+            const dx = curX - ox;
+            const distSq = dx * dx + dySq;
+            if (distSq >= CLIP_RADIUS_SQ) continue;
+
+            if (distSq >= WELL_RADIUS_SQ || distSq <= 0.0001) {
+              ctx.fillStyle = BASE_DOT_FILL;
+              ctx.beginPath();
+              ctx.arc(ox, oy, BASE_RADIUS, 0, TWO_PI);
+              ctx.fill();
+              continue;
+            }
+
+            const d = Math.sqrt(distSq);
+            const norm = 1 - d / WELL_RADIUS;
+            const influence = norm * norm * weight;
+            const pull = influence * 7.5;
+            const drawX = ox + (dx / d) * pull;
+            const drawY = oy + (dy / d) * pull;
+            const radius = BASE_RADIUS + influence * 1.45;
+            const dotAlpha = 0.14 + influence * 0.48;
+
+            const emeraldBias = Math.min(1, Math.max(0, ox / Math.max(1, width)));
+            const targetR = 30 - emeraldBias * 14;
+            const targetG = 58 + emeraldBias * 42;
+            const targetB = 95 - emeraldBias * 10;
+            const red = Math.round(9 + (targetR - 9) * influence);
+            const green = Math.round(9 + (targetG - 9) * influence);
+            const blue = Math.round(11 + (targetB - 11) * influence);
+
+            ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${dotAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(drawX, drawY, radius, 0, TWO_PI);
+            ctx.fill();
+          }
         }
       }
 
@@ -214,6 +271,13 @@ export function HeroAura() {
         lastTime = 0;
       } else {
         draw();
+        if (
+          Math.abs(targetX - curX) >= 0.15 ||
+          Math.abs(targetY - curY) >= 0.15 ||
+          Math.abs(targetWeight - weight) >= 0.004
+        ) {
+          scheduleTick();
+        }
       }
     };
 

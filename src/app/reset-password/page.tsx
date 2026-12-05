@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
@@ -15,8 +15,14 @@ type ResetField = 'password' | 'confirm' | null;
 function ResetPasswordInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const token = (params.get('token') ?? '').trim();
+  const [token] = useState(() => (params.get('token') ?? '').trim());
   const hasValidTokenFormat = token.length >= 16;
+
+  useEffect(() => {
+    if (params.has('token')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [params]);
 
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);

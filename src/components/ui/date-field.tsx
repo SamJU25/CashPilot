@@ -4,7 +4,13 @@ import * as Popover from '@radix-ui/react-popover';
 import { useMemo, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { toLocalIsoDate } from '@/lib/format';
+import { formatShortDate, toLocalIsoDate } from '@/lib/format';
+
+const DAY_ARIA_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTHS = [
@@ -31,9 +37,7 @@ function parseIso(iso: string): Date | null {
 }
 
 function formatDisplay(iso: string): string {
-  const d = parseIso(iso);
-  if (!d) return '';
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return formatShortDate(iso, true);
 }
 
 interface DateFieldProps {
@@ -88,20 +92,20 @@ export function DateField({
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();
     const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
     const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
-    const out: { iso: string; day: number; inMonth: boolean }[] = [];
+    const out: { iso: string; day: number; inMonth: boolean; ariaLabel: string }[] = [];
 
     for (let i = firstDay - 1; i >= 0; i--) {
       const d = new Date(viewYear, viewMonth - 1, prevMonthDays - i);
-      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false });
+      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false, ariaLabel: DAY_ARIA_FORMATTER.format(d) });
     }
     for (let day = 1; day <= daysInMonth; day++) {
       const d = new Date(viewYear, viewMonth, day);
-      out.push({ iso: toLocalIsoDate(d), day, inMonth: true });
+      out.push({ iso: toLocalIsoDate(d), day, inMonth: true, ariaLabel: DAY_ARIA_FORMATTER.format(d) });
     }
     while (out.length < 42) {
       const nextDay = out.length - (firstDay + daysInMonth) + 1;
       const d = new Date(viewYear, viewMonth + 1, nextDay);
-      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false });
+      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false, ariaLabel: DAY_ARIA_FORMATTER.format(d) });
     }
     return out;
   }, [viewYear, viewMonth]);
@@ -194,7 +198,7 @@ export function DateField({
                   key={c.iso}
                   type="button"
                   data-day-idx={idx}
-                  aria-label={formatDisplay(c.iso)}
+                  aria-label={c.ariaLabel}
                   aria-pressed={isSelected}
                   aria-current={isToday ? 'date' : undefined}
                   onKeyDown={(e) => handleDayKeyDown(e, idx)}

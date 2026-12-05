@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, RotateCcw, Search, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -14,6 +14,7 @@ import {
   type AdminUsageItem,
 } from '@/lib/api';
 import { BrandMark } from '@/components/ui/brand-mark';
+import { clearChatStorage } from '@/lib/chat-storage';
 import { formatShortDate } from '@/lib/format';
 
 export default function AdminConsolePage() {
@@ -27,6 +28,7 @@ export default function AdminConsolePage() {
   const [searching, setSearching] = useState(false);
   const [busyOrgId, setBusyOrgId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ orgId: string; kind: 'suspend' | 'free' } | null>(null);
+  const searchSeqRef = useRef(0);
 
   const loadAll = useCallback(async (search = '') => {
     const [ov, orgRows, usageRows] = await Promise.all([
@@ -41,6 +43,7 @@ export default function AdminConsolePage() {
 
   useEffect(() => {
     setAuthExpiredHandler(() => {
+      clearChatStorage();
       router.replace('/login?expired=1');
     });
     return () => setAuthExpiredHandler(null);
@@ -76,17 +79,28 @@ export default function AdminConsolePage() {
     };
   }, [loadAll, router]);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (searching) return;
+  const searchOrgs = useCallback(async (search: string) => {
+    const seq = ++searchSeqRef.current;
     setSearching(true);
     try {
-      await loadAll(query.trim());
+      const rows = await api.adminListOrgs(search);
+      if (seq === searchSeqRef.current) {
+        setOrgs(rows);
+      }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Search failed');
+      if (seq === searchSeqRef.current) {
+        toast.error(err instanceof Error ? err.message : 'Search failed');
+      }
     } finally {
-      setSearching(false);
+      if (seq === searchSeqRef.current) {
+        setSearching(false);
+      }
     }
+  }, []);
+
+  async function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    await searchOrgs(query.trim());
   }
 
   async function patchOrg(
@@ -238,8 +252,8 @@ export default function AdminConsolePage() {
                   onChange={(e) => {
                     const next = e.target.value;
                     setQuery(next);
-                    if (next === '' && !searching) {
-                      void loadAll('');
+                    if (next === '') {
+                      void searchOrgs('');
                     }
                   }}
                   placeholder="Search org or owner email"

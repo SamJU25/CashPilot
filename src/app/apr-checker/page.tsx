@@ -3,17 +3,11 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { LoanAprCalculator } from '@/components/modals/loan-apr-modal';
+import { LoanAprCalculator } from '@/components/modals/loan-apr-calculator';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { HeroAura } from '@/components/landing/hero-aura';
 import { SelectField } from '@/components/ui/select-field';
-import { SUPPORTED_CURRENCIES } from '@/lib/format';
-
-const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
-  value: c.code,
-  label: c.label,
-  shortLabel: c.code,
-}));
+import { COMPACT_CURRENCY_OPTIONS } from '@/lib/format';
 
 export default function PublicAprCheckerPage() {
   const [currency, setCurrency] = useState('USD');
@@ -52,7 +46,7 @@ export default function PublicAprCheckerPage() {
             <SelectField
               value={currency}
               onChange={setCurrency}
-              options={CURRENCY_OPTIONS}
+              options={COMPACT_CURRENCY_OPTIONS}
               align="end"
               ariaLabel="Currency"
               className="py-1.5 px-2.5 min-h-[34px]"

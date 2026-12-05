@@ -80,25 +80,6 @@ const STARTER_PROMPTS = [
   'How much did I spend this month?',
 ];
 
-export function clearChatStorage(): void {
-  for (const store of [
-    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
-    typeof localStorage !== 'undefined' ? localStorage : null,
-  ]) {
-    if (!store) continue;
-    try {
-      for (let i = store.length - 1; i >= 0; i--) {
-        const k = store.key(i);
-        if (k && k.startsWith('cashpilot.chat.')) {
-          store.removeItem(k);
-        }
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }
-}
-
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = sessionStorage.getItem(key);
@@ -272,6 +253,7 @@ export function AssistantPanel({
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [committedKey, setCommittedKey] = useState<string>('');
   const [showHistory, setShowHistory] = useState(false);
   const [confirmDeleteChatId, setConfirmDeleteChatId] = useState<string | null>(null);
   const [input, setInput] = useState('');
@@ -328,7 +310,7 @@ export function AssistantPanel({
     const rawSaved = loadJson<unknown>(sessionsKey, []);
     const saved = sanitizeSessions(rawSaved);
     const savedActive = loadJson<string | null>(activeKey, null);
-    hydratedKeyRef.current = sessionsKey;
+    setCommittedKey(sessionsKey);
     setSessions(saved);
     if (savedActive && saved.some((s) => s.id === savedActive)) {
       setActiveId(savedActive);
@@ -341,14 +323,14 @@ export function AssistantPanel({
   }, [sessionsKey, activeKey]);
 
   useEffect(() => {
-    if (hydratedKeyRef.current !== sessionsKey) return;
+    if (committedKey !== sessionsKey) return;
     saveJson(sessionsKey, sessions.slice(0, 15));
-  }, [sessions, sessionsKey]);
+  }, [sessions, sessionsKey, committedKey]);
 
   useEffect(() => {
-    if (hydratedKeyRef.current !== sessionsKey) return;
+    if (committedKey !== sessionsKey) return;
     saveJson(activeKey, activeId);
-  }, [activeId, activeKey, sessionsKey]);
+  }, [activeId, activeKey, sessionsKey, committedKey]);
 
   useEffect(() => {
     return () => {
@@ -383,7 +365,9 @@ export function AssistantPanel({
         onOpenChange(!open);
       } else if (e.key === 'Escape' && open && !e.defaultPrevented) {
         const hasOpenOverlay = Boolean(
-          document.querySelector('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]'),
+          document.querySelector(
+            '[role="dialog"]:not([data-assistant-dialog="true"]), [role="alertdialog"], [data-radix-popper-content-wrapper]',
+          ),
         );
         if (!hasOpenOverlay) {
           setInstantOpen(false);
@@ -642,6 +626,7 @@ export function AssistantPanel({
           role="dialog"
           aria-modal="true"
           aria-label="CashPilot assistant"
+          data-assistant-dialog="true"
           data-instant={instantOpen ? 'true' : 'false'}
           style={{
             boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
@@ -875,7 +860,7 @@ export function AssistantPanel({
                                 <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
                                 Saved to workspace
                               </div>
-                            ) : (
+                            ) : canManageOrg ? (
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -893,6 +878,10 @@ export function AssistantPanel({
                                 >
                                   Dismiss
                                 </button>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-muted">
+                                Ask a workspace owner or admin to save this change.
                               </div>
                             )}
                           </div>

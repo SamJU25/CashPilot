@@ -5,9 +5,7 @@ import { HomeClient } from '@/components/home-client';
 export default async function HomePage() {
   const cookieStore = await cookies();
   const hasSessionCookie =
-    cookieStore.has('cp_access') ||
-    cookieStore.has('cp_refresh') ||
-    cookieStore.has('cp_csrf');
+    cookieStore.has('cp_access') || cookieStore.has('cp_refresh');
 
   if (!hasSessionCookie) {
     return <LandingPage />;

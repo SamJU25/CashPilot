@@ -1,6 +1,7 @@
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, CreditCard, LogOut, Percent, Settings, Shield, Upload } from 'lucide-react';
@@ -11,23 +12,47 @@ import {
   type AuthSession,
   type BankAccount,
   type CustomerInvoice,
+  type ForecastResponse,
   type ImportBatch,
   type Org,
   type ScheduledBill,
   type User,
 } from '@/lib/api';
+import { clearChatStorage } from '@/lib/chat-storage';
 import { cn } from '@/lib/utils';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { getInitials } from '@/lib/format';
 import { useTabIndicator } from '@/lib/use-tab-indicator';
-import { LoanAprModal } from '@/components/modals/loan-apr-modal';
-import { OrgSettingsModal } from '@/components/modals/org-settings-modal';
-import { StatementImportModal } from '@/components/modals/statement-import-modal';
-import { AccountsView } from '@/components/workspace/accounts-view';
 import { CashFlowView } from '@/components/workspace/cash-flow-view';
-import { TransactionsView } from '@/components/workspace/transactions-view';
-import { BillsArView } from '@/components/workspace/bills-ar-view';
-import { AssistantPanel, clearChatStorage } from './assistant-panel';
+
+const TransactionsView = dynamic(
+  () => import('@/components/workspace/transactions-view').then((m) => m.TransactionsView),
+  { loading: () => <div className="cp-skeleton h-64 rounded-xl bg-surface border border-line" /> },
+);
+const BillsArView = dynamic(
+  () => import('@/components/workspace/bills-ar-view').then((m) => m.BillsArView),
+  { loading: () => <div className="cp-skeleton h-64 rounded-xl bg-surface border border-line" /> },
+);
+const AccountsView = dynamic(
+  () => import('@/components/workspace/accounts-view').then((m) => m.AccountsView),
+  { loading: () => <div className="cp-skeleton h-64 rounded-xl bg-surface border border-line" /> },
+);
+const AssistantPanel = dynamic(
+  () => import('./assistant-panel').then((m) => m.AssistantPanel),
+  { ssr: false },
+);
+const StatementImportModal = dynamic(
+  () => import('@/components/modals/statement-import-modal').then((m) => m.StatementImportModal),
+  { ssr: false },
+);
+const OrgSettingsModal = dynamic(
+  () => import('@/components/modals/org-settings-modal').then((m) => m.OrgSettingsModal),
+  { ssr: false },
+);
+const LoanAprModal = dynamic(
+  () => import('@/components/modals/loan-apr-modal').then((m) => m.LoanAprModal),
+  { ssr: false },
+);
 
 export type WorkspaceTab = 'cash' | 'transactions' | 'bills' | 'accounts';
 
@@ -77,6 +102,20 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   const [loadingSample, setLoadingSample] = useState(false);
   const [confirmClearSample, setConfirmClearSample] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [forecastVersion, setForecastVersion] = useState(0);
+  const [importMounted, setImportMounted] = useState(false);
+  const [settingsMounted, setSettingsMounted] = useState(false);
+  const [aprMounted, setAprMounted] = useState(false);
+
+  useEffect(() => {
+    if (importOpen) setImportMounted(true);
+  }, [importOpen]);
+  useEffect(() => {
+    if (settingsOpen) setSettingsMounted(true);
+  }, [settingsOpen]);
+  useEffect(() => {
+    if (aprOpen) setAprMounted(true);
+  }, [aprOpen]);
 
   const { org, user } = session;
   const canManageOrg = user.role === 'owner' || user.role === 'admin';
@@ -84,27 +123,44 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   onOrgUpdatedRef.current = onOrgUpdated;
   const topupBalanceRef = useRef(org.topup_token_balance ?? 0);
   topupBalanceRef.current = org.topup_token_balance ?? 0;
+  const refreshSeqRef = useRef(0);
+  const nextRefreshKeyRef = useRef(0);
+  const forecastCacheRef = useRef<{
+    key: string;
+    map: Partial<Record<28 | 91 | 182, ForecastResponse>>;
+  }>({ key: '', map: {} });
 
   const refreshAll = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
-      const [accs, imps, bls, invs] = await Promise.all([
+      const [accs, imps, bls, invs, fc91] = await Promise.all([
         api.listAccounts(org.id),
         api.listImports(org.id),
         api.listBills(org.id),
         api.listInvoices(org.id),
+        api.getForecast(org.id, 91).catch(() => null),
       ]);
+      if (seq !== refreshSeqRef.current) return;
+      const nextKey = ++nextRefreshKeyRef.current;
+      forecastCacheRef.current = {
+        key: `${org.id}:${nextKey}`,
+        map: fc91 ? { 91: fc91 } : {},
+      };
       setAccounts(accs);
       setImports(imps);
       setBills(bls);
       setInvoices(invs);
       setLoadError(null);
-      setRefreshKey((k) => k + 1);
+      setRefreshKey(nextKey);
     } catch (err) {
+      if (seq !== refreshSeqRef.current) return;
       const msg = err instanceof Error ? err.message : 'Could not load workspace data';
       setLoadError(msg);
       toast.error(msg);
     } finally {
-      setLoadingData(false);
+      if (seq === refreshSeqRef.current) {
+        setLoadingData(false);
+      }
     }
   }, [org.id]);
 
@@ -699,11 +755,12 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   orgId={org.id}
                   currency={org.base_currency}
                   accounts={accounts}
-                  refreshKey={refreshKey}
+                  refreshKey={refreshKey + forecastVersion}
                   canManageOrg={canManageOrg}
+                  sharedBaselineCacheRef={forecastCacheRef}
                   onOrgUpdated={(nextOrg) => {
                     onOrgUpdated(nextOrg);
-                    setRefreshKey((k) => k + 1);
+                    setForecastVersion((v) => v + 1);
                   }}
                   onNavigateTab={(t) => navigateToTab(t)}
                   onNavigateBills={(sub) => navigateToTab('bills', sub)}
@@ -776,42 +833,57 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
         />
       </div>
 
-      <StatementImportModal
-        open={importOpen}
-        onOpenChange={(nextOpen) => {
-          setImportOpen(nextOpen);
-          if (!nextOpen) {
-            setImportAccountId(undefined);
-            setImportInitialFile(null);
-          }
-        }}
-        orgId={org.id}
-        currency={org.base_currency}
-        accounts={accounts}
-        defaultAccountId={importAccountId}
-        initialFile={importInitialFile}
-        onImported={() => void refreshAll()}
-      />
+      {importMounted && (
+        <StatementImportModal
+          open={importOpen}
+          onOpenChange={(nextOpen) => {
+            setImportOpen(nextOpen);
+            if (!nextOpen) {
+              setImportAccountId(undefined);
+              setImportInitialFile(null);
+            }
+          }}
+          orgId={org.id}
+          currency={org.base_currency}
+          accounts={accounts}
+          defaultAccountId={importAccountId}
+          initialFile={importInitialFile}
+          onImported={() => void refreshAll()}
+        />
+      )}
 
-      <OrgSettingsModal
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        focusSection={settingsFocus}
-        user={user}
-        org={org}
-        onUserUpdated={onUserUpdated}
-        onUpdated={(nextOrg) => {
-          onOrgUpdated(nextOrg);
-          setRefreshKey((k) => k + 1);
-        }}
-      />
+      {settingsMounted && (() => {
+        const cachedFc = forecastCacheRef.current.key.startsWith(`${org.id}:`)
+          ? forecastCacheRef.current.map[28] ?? forecastCacheRef.current.map[91]
+          : undefined;
+        const cachedOutflow = cachedFc
+          ? cachedFc.baseline.weeks.slice(0, 4).reduce((sum, w) => sum + (Number(w.outflows) || 0), 0)
+          : null;
+        return (
+          <OrgSettingsModal
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            focusSection={settingsFocus}
+            user={user}
+            org={org}
+            cachedMonthlyOutflow={cachedOutflow}
+            onUserUpdated={onUserUpdated}
+            onUpdated={(nextOrg) => {
+              onOrgUpdated(nextOrg);
+              setForecastVersion((v) => v + 1);
+            }}
+          />
+        );
+      })()}
 
-      <LoanAprModal
-        open={aprOpen}
-        onOpenChange={setAprOpen}
-        currency={org.base_currency}
-        maxApr={Number(org.max_apr) || 36}
-      />
+      {aprMounted && (
+        <LoanAprModal
+          open={aprOpen}
+          onOpenChange={setAprOpen}
+          currency={org.base_currency}
+          maxApr={Number(org.max_apr) || 36}
+        />
+      )}
     </div>
   );
 }

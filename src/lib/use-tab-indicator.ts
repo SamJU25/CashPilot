@@ -72,6 +72,23 @@ export function useTabIndicator<T extends HTMLElement = HTMLDivElement>({
     return true;
   }, [activeKey, containerEl, enabled, radius]);
 
+  const syncRef = useRef<() => void>(() => {});
+
+  syncRef.current = () => {
+    const ok = measure();
+    if (ok && !wasMeasuredRef.current) {
+      wasMeasuredRef.current = true;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        setReady(true);
+        rafRef.current = null;
+      });
+    } else if (!ok) {
+      wasMeasuredRef.current = false;
+      setReady(false);
+    }
+  };
+
   useLayoutEffect(() => {
     if (!enabled || !containerEl) {
       wasMeasuredRef.current = false;
@@ -81,24 +98,9 @@ export function useTabIndicator<T extends HTMLElement = HTMLDivElement>({
       return;
     }
 
-    const syncState = () => {
-      const ok = measure();
-      if (ok && !wasMeasuredRef.current) {
-        wasMeasuredRef.current = true;
-        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-        rafRef.current = requestAnimationFrame(() => {
-          setReady(true);
-          rafRef.current = null;
-        });
-      } else if (!ok) {
-        wasMeasuredRef.current = false;
-        setReady(false);
-      }
-    };
+    syncRef.current();
 
-    syncState();
-
-    const ro = new ResizeObserver(syncState);
+    const ro = new ResizeObserver(() => syncRef.current());
     ro.observe(containerEl);
     tabRefs.current.forEach((el) => ro.observe(el));
 
@@ -109,7 +111,12 @@ export function useTabIndicator<T extends HTMLElement = HTMLDivElement>({
         rafRef.current = null;
       }
     };
-  }, [containerEl, enabled, layoutKey, measure]);
+  }, [containerEl, enabled, layoutKey]);
+
+  useLayoutEffect(() => {
+    if (!enabled || !containerEl) return;
+    syncRef.current();
+  }, [activeKey, measure, enabled, containerEl]);
 
   return { containerRef, registerTab, clipPath, underlineClipPath, ready };
 }

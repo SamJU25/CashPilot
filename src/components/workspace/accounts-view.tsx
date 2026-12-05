@@ -1,7 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type BankAccount, type ImportBatch } from '@/lib/api';
@@ -71,13 +71,21 @@ export function AccountsView({
   const [accMask, setAccMask] = useState('');
   const [accBalance, setAccBalance] = useState('0');
   const [savingAcc, setSavingAcc] = useState(false);
-  const accountMap = new Map(accounts.map((a) => [a.id, a]));
-  const reviewBatches = imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null);
-  const anchorMs = accounts.reduce((max, a) => {
-    if (!a.last_transaction_date) return max;
-    const ms = new Date(`${a.last_transaction_date.slice(0, 10)}T00:00:00`).getTime();
-    return Number.isFinite(ms) && ms > max ? ms : max;
-  }, 0);
+  const busyIdsRef = useRef<Set<string>>(new Set());
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const reviewBatches = useMemo(
+    () => imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null),
+    [imports],
+  );
+  const anchorMs = useMemo(
+    () =>
+      accounts.reduce((max, a) => {
+        if (!a.last_transaction_date) return max;
+        const ms = new Date(`${a.last_transaction_date.slice(0, 10)}T00:00:00`).getTime();
+        return Number.isFinite(ms) && ms > max ? ms : max;
+      }, 0),
+    [accounts],
+  );
   const fallbackTodayMs = new Date(`${toLocalIsoDate()}T00:00:00`).getTime();
   const isAccountStale = (d: string | null) => {
     if (!d) return false;
@@ -88,7 +96,7 @@ export function AccountsView({
   };
 
   async function handleResolveBatch(batch: ImportBatch) {
-    await withLock(`resolve:${batch.id}`, async () => {
+    await withLock(batch.id, async () => {
       try {
         await api.resolveImport(orgId, batch.id);
         toast.success(`Marked ${batch.filename} resolved`);
@@ -100,16 +108,14 @@ export function AccountsView({
   }
 
   async function withLock(id: string, fn: () => Promise<void>) {
-    if (busyIds.has(id)) return;
-    setBusyIds((prev) => new Set(prev).add(id));
+    if (busyIdsRef.current.has(id)) return;
+    busyIdsRef.current.add(id);
+    setBusyIds(new Set(busyIdsRef.current));
     try {
       await fn();
     } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+      busyIdsRef.current.delete(id);
+      setBusyIds(new Set(busyIdsRef.current));
     }
   }
 
@@ -414,11 +420,11 @@ export function AccountsView({
                   </button>
                   <button
                     type="button"
-                    disabled={busyIds.has(`resolve:${b.id}`)}
+                    disabled={busyIds.has(b.id)}
                     onClick={() => void handleResolveBatch(b)}
                     className="pressable px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                   >
-                    {busyIds.has(`resolve:${b.id}`) ? 'Saving…' : 'Mark resolved'}
+                    {busyIds.has(b.id) ? 'Saving…' : 'Mark resolved'}
                   </button>
                   {confirmDeleteBatchKey === `review:${b.id}` ? (
                     <ConfirmRemoveButtons

@@ -20,6 +20,45 @@ const CURRENCY_LOCALE_MAP: Record<string, string> = {
 
 const ZERO_DECIMAL_CURRENCIES = new Set(['JPY']);
 
+const moneyFormatCache = new Map<string, Intl.NumberFormat>();
+const dateFormatCache = new Map<string, Intl.DateTimeFormat>();
+const enPluralRules = typeof Intl !== 'undefined' ? new Intl.PluralRules('en-US') : null;
+
+function getMoneyFormatter(
+  locale: string,
+  currency: string,
+  compact: boolean,
+  showDecimals: boolean,
+): Intl.NumberFormat {
+  const key = `${locale}|${currency}|${compact ? 1 : 0}|${showDecimals ? 1 : 0}`;
+  let fmt = moneyFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency,
+      notation: compact ? 'compact' : 'standard',
+      minimumFractionDigits: compact ? 0 : showDecimals ? 2 : 0,
+      maximumFractionDigits: compact ? 1 : showDecimals ? 2 : 0,
+    });
+    moneyFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function getShortDateFormatter(includeYear: boolean): Intl.DateTimeFormat {
+  const key = includeYear ? 'y' : 'n';
+  let fmt = dateFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      ...(includeYear ? { year: 'numeric' } : {}),
+    });
+    dateFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function toLocalIsoDate(d: Date = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -42,13 +81,7 @@ export function formatMoney(
   const isZeroDec = ZERO_DECIMAL_CURRENCIES.has(code);
   const showDecimals = isZeroDec ? false : (opts.decimals ?? Math.abs(num) < 100_000);
 
-  const formatted = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency: code,
-    notation: opts.compact ? 'compact' : 'standard',
-    minimumFractionDigits: opts.compact ? 0 : showDecimals ? 2 : 0,
-    maximumFractionDigits: opts.compact ? 1 : showDecimals ? 2 : 0,
-  }).format(Math.abs(num));
+  const formatted = getMoneyFormatter(locale, code, Boolean(opts.compact), showDecimals).format(Math.abs(num));
 
   if (num < 0) return `-${formatted}`;
   if (opts.signed && num > 0) return `+${formatted}`;
@@ -59,11 +92,7 @@ export function formatShortDate(iso: string | null | undefined, includeYear = fa
   if (!iso) return '—';
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(includeYear ? { year: 'numeric' } : {}),
-  }).format(d);
+  return getShortDateFormatter(includeYear).format(d);
 }
 
 export function formatDateRange(
@@ -86,7 +115,7 @@ export function formatDateRange(
 }
 
 export function pluralize(count: number, singular: string, plural?: string): string {
-  const rule = new Intl.PluralRules('en-US').select(count);
+  const rule = enPluralRules ? enPluralRules.select(count) : count === 1 ? 'one' : 'other';
   const word = rule === 'one' ? singular : (plural ?? `${singular}s`);
   return `${count} ${word}`;
 }
@@ -123,10 +152,12 @@ export function getInitials(name: string): string {
 }
 
 export function calculateFactorApr(amount: number, factor: number, days: number, fees: number = 0) {
-  const safeAmt = Math.max(0, amount);
-  const safeDays = Math.max(1, days);
-  const factorCost = Math.max(0, safeAmt * (factor - 1));
-  const totalCost = factorCost + Math.max(0, fees);
+  const safeAmt = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  const safeFactor = Number.isFinite(factor) ? Math.max(0, factor) : 0;
+  const safeDays = Number.isFinite(days) ? Math.max(1, days) : 1;
+  const safeFees = Number.isFinite(fees) ? Math.max(0, fees) : 0;
+  const factorCost = Math.max(0, safeAmt * (safeFactor - 1));
+  const totalCost = factorCost + safeFees;
   const apr = safeAmt > 0 ? (totalCost / safeAmt) * (365 / safeDays) * 100 : 0;
   return {
     totalCost,
@@ -154,6 +185,44 @@ export const SUPPORTED_CURRENCIES = [
   { code: 'CNY', label: 'CNY (¥) · Chinese Yuan' },
   { code: 'CHF', label: 'CHF · Swiss Franc' },
 ];
+
+export const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
+  value: c.code,
+  label: c.label,
+}));
+
+export const COMPACT_CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
+  value: c.code,
+  label: c.label,
+  shortLabel: c.code,
+}));
+
+export const TRANSACTION_CATEGORIES = [
+  'Sales',
+  'Payroll',
+  'Rent',
+  'Tax',
+  'Software',
+  'Supplies',
+  'Utilities',
+  'Marketing',
+  'Travel',
+  'General',
+  'Transfer',
+  'Uncategorized',
+] as const;
+
+export const BILL_CATEGORIES = [
+  'Payroll',
+  'Rent',
+  'Tax',
+  'Supplies',
+  'Software',
+  'Utilities',
+  'Marketing',
+  'Travel',
+  'General',
+] as const;
 
 export function detectBrowserTimezone(): string {
   try {

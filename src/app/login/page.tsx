@@ -13,6 +13,21 @@ import { cn } from '@/lib/utils';
 
 type LoginField = 'email' | 'password' | null;
 
+const ALLOWED_OAUTH_ERRORS = new Set([
+  'Google sign-in is not configured yet',
+  'Google sign-in was canceled',
+  'Missing Google authorization code',
+  'Sign-in session expired; please try again',
+  'Invalid sign-in state; please try again',
+  'Could not verify Google session',
+  'Could not complete Google sign-in; please try again',
+  'Google account must have a verified email address',
+  'Account is suspended',
+  'Organization is suspended',
+  'This email is linked to another Google account',
+  'Account setup collided; please sign in with Google again',
+]);
+
 export default function LoginPage() {
   const router = useRouter();
   const emailRef = useRef<HTMLInputElement>(null);
@@ -32,7 +47,11 @@ export default function LoginPage() {
     if (expired) {
       setFormError('Session expired. Please sign in again.');
     } else if (oauthErr) {
-      setFormError(oauthErr);
+      setFormError(
+        ALLOWED_OAUTH_ERRORS.has(oauthErr)
+          ? oauthErr
+          : 'Google sign-in could not be completed. Please try again.',
+      );
     }
     if (expired || oauthErr) {
       window.history.replaceState({}, '', window.location.pathname);

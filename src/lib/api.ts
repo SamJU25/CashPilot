@@ -344,8 +344,16 @@ export class ApiError extends Error {
 function getCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
+
+let cachedAuthProviders: { value: { email_password: boolean; google: boolean }; expiresAt: number } | null = null;
+let inflightAuthProviders: Promise<{ email_password: boolean; google: boolean }> | null = null;
 
 let inflightRefresh: Promise<boolean> | null = null;
 let authExpiredHandler: (() => void) | null = null;
@@ -473,7 +481,15 @@ async function downloadAuthenticatedFile(path: string, fallbackFilename: string)
   const blob = await res.blob();
   const disposition = res.headers.get('Content-Disposition') || '';
   const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
-  const filename = match ? decodeURIComponent(match[1]) : fallbackFilename;
+  let filename = fallbackFilename;
+  if (match?.[1]) {
+    try {
+      filename = decodeURIComponent(match[1]);
+    } catch {
+      filename = match[1];
+    }
+  }
+  filename = filename.split(/[/\\]/).pop()?.trim() || fallbackFilename;
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = objectUrl;
@@ -485,8 +501,27 @@ async function downloadAuthenticatedFile(path: string, fallbackFilename: string)
 }
 
 export const api = {
-  authProviders: () =>
-    rawFetch<{ email_password: boolean; google: boolean }>('/api/v1/auth/providers', {}, false),
+  authProviders: () => {
+    const now = Date.now();
+    if (cachedAuthProviders && cachedAuthProviders.expiresAt > now) {
+      return Promise.resolve(cachedAuthProviders.value);
+    }
+    if (!inflightAuthProviders) {
+      inflightAuthProviders = rawFetch<{ email_password: boolean; google: boolean }>(
+        '/api/v1/auth/providers',
+        {},
+        false,
+      )
+        .then((val) => {
+          cachedAuthProviders = { value: val, expiresAt: Date.now() + 60_000 };
+          return val;
+        })
+        .finally(() => {
+          inflightAuthProviders = null;
+        });
+    }
+    return inflightAuthProviders;
+  },
   me: () => rawFetch<AuthSession>('/api/v1/auth/me'),
   updateProfile: (body: { full_name: string }) =>
     rawFetch<User>('/api/v1/auth/me', {
@@ -723,8 +758,11 @@ export const api = {
     rawFetch<void>(`/api/v1/orgs/${orgId}/invoices/${invoiceId}`, { method: 'DELETE' }),
 
   // Forecast & AI Assistant
-  getForecast: (orgId: string, horizonDays = 91) =>
-    rawFetch<ForecastResponse>(`/api/v1/orgs/${orgId}/forecast?horizon_days=${horizonDays}`),
+  getForecast: (orgId: string, horizonDays = 91, signal?: AbortSignal) =>
+    rawFetch<ForecastResponse>(
+      `/api/v1/orgs/${encodeURIComponent(orgId)}/forecast?horizon_days=${horizonDays}`,
+      { signal },
+    ),
   simulateScenario: (
     orgId: string,
     body: {
@@ -735,10 +773,12 @@ export const api = {
       delay_bill_id?: string | null;
       delay_days?: number;
     },
+    signal?: AbortSignal,
   ) =>
-    rawFetch<ForecastResponse>(`/api/v1/orgs/${orgId}/forecast/scenario`, {
+    rawFetch<ForecastResponse>(`/api/v1/orgs/${encodeURIComponent(orgId)}/forecast/scenario`, {
       method: 'POST',
       body: JSON.stringify(body),
+      signal,
     }),
   askAssistant: (
     orgId: string,

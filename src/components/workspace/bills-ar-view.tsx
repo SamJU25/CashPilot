@@ -1,14 +1,14 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type CustomerInvoice, type ScheduledBill } from '@/lib/api';
 import { DateField } from '@/components/ui/date-field';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/ui/select-field';
-import { formatMoney, formatShortDate, toLocalIsoDate } from '@/lib/format';
+import { BILL_CATEGORIES, formatMoney, formatShortDate, toLocalIsoDate } from '@/lib/format';
 import { useTabIndicator } from '@/lib/use-tab-indicator';
 import { cn } from '@/lib/utils';
 
@@ -25,18 +25,7 @@ const FREQ_LABEL: Record<string, string> = Object.fromEntries(
   FREQ_OPTIONS.map((o) => [o.value, o.label]),
 );
 
-const BILL_CAT_OPTIONS = [
-  'Payroll',
-  'Rent',
-  'Tax',
-  'Supplies',
-  'Software',
-  'Utilities',
-  'Marketing',
-  'Travel',
-  'General',
-  'Uncategorized',
-].map((c) => ({
+const BILL_CAT_OPTIONS = [...BILL_CATEGORIES, 'Uncategorized'].map((c) => ({
   value: c,
   label: c,
 }));
@@ -93,6 +82,7 @@ export function BillsArView({
   const [partialPayInvId, setPartialPayInvId] = useState<string | null>(null);
   const [partialPayAmount, setPartialPayAmount] = useState('');
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const busyIdsRef = useRef<Set<string>>(new Set());
   const subIndicator = useTabIndicator<HTMLDivElement>({
     activeKey: sub,
     radius: 6,
@@ -109,16 +99,14 @@ export function BillsArView({
   }, [initialSub]);
 
   async function withRowLock(id: string, fn: () => Promise<void>) {
-    if (busyIds.has(id)) return;
-    setBusyIds((prev) => new Set(prev).add(id));
+    if (busyIdsRef.current.has(id)) return;
+    busyIdsRef.current.add(id);
+    setBusyIds(new Set(busyIdsRef.current));
     try {
       await fn();
     } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+      busyIdsRef.current.delete(id);
+      setBusyIds(new Set(busyIdsRef.current));
     }
   }
 
@@ -140,9 +128,23 @@ export function BillsArView({
   const [iDue, setIDue] = useState(() => shiftIsoDays(getOrgTodayIso(timezone), 30));
   const [iExpected, setIExpected] = useState('');
 
-  const suggested = bills.filter((b) => b.status === 'suggested');
-  const activeBills = bills.filter((b) => b.status !== 'suggested');
-  const openInvoicesCount = invoices.filter((i) => i.status !== 'paid').length;
+  const suggested = useMemo(() => bills.filter((b) => b.status === 'suggested'), [bills]);
+  const activeBills = useMemo(() => bills.filter((b) => b.status !== 'suggested'), [bills]);
+  const openInvoicesCount = useMemo(
+    () => invoices.filter((i) => i.status !== 'paid').length,
+    [invoices],
+  );
+  const sortedInvoices = useMemo(
+    () =>
+      [...invoices].sort((a, b) => {
+        const aPaid = a.status === 'paid' ? 1 : 0;
+        const bPaid = b.status === 'paid' ? 1 : 0;
+        if (aPaid !== bPaid) return aPaid - bPaid;
+        return aPaid ? b.due_on.localeCompare(a.due_on) : a.due_on.localeCompare(b.due_on);
+      }),
+    [invoices],
+  );
+  const todayIso = getOrgTodayIso(timezone);
 
   function openNewBillModal() {
     setEditingBillId(null);
@@ -438,7 +440,7 @@ export function BillsArView({
   }
 
   async function handleCopyReminder(inv: CustomerInvoice) {
-    const remainingAmt = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+    const remainingAmt = Math.max(0, (Number(inv.amount) || 0) - (Number(inv.paid_amount) || 0));
     const displayAmt = inv.status === 'partial' ? String(remainingAmt) : inv.amount;
     const note = `Hi ${inv.customer_name}, checking in on invoice ${inv.invoice_number} (${formatMoney(displayAmt, currency)}, due ${formatShortDate(inv.due_on, true)}). Could you share an expected payment date? Thank you.`;
     try {
@@ -688,16 +690,8 @@ export function BillsArView({
               No customer invoices yet. Add one to include expected payments in your forecast.
             </div>
           ) : (
-            [...invoices]
-              .sort((a, b) => {
-                const aPaid = a.status === 'paid' ? 1 : 0;
-                const bPaid = b.status === 'paid' ? 1 : 0;
-                if (aPaid !== bPaid) return aPaid - bPaid;
-                return aPaid ? b.due_on.localeCompare(a.due_on) : a.due_on.localeCompare(b.due_on);
-              })
-              .map((inv) => {
+            sortedInvoices.map((inv) => {
               const isPaid = inv.status === 'paid';
-              const todayIso = getOrgTodayIso(timezone);
               const isOverdue = !isPaid && inv.due_on < todayIso;
               const remainingAmt = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
               const displayAmt = inv.status === 'partial' ? String(remainingAmt) : inv.amount;

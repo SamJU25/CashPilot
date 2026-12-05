@@ -11,14 +11,8 @@ import { GoogleAuthButton } from '@/components/ui/google-auth-button';
 import { HeroAura } from '@/components/landing/hero-aura';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
-import { detectBrowserTimezone, SUPPORTED_CURRENCIES } from '@/lib/format';
+import { COMPACT_CURRENCY_OPTIONS, detectBrowserTimezone } from '@/lib/format';
 import { cn } from '@/lib/utils';
-
-const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
-  value: c.code,
-  label: c.label,
-  shortLabel: c.code,
-}));
 
 type SignupField = 'name' | 'org' | 'email' | 'password' | 'confirm' | null;
 
@@ -189,7 +183,7 @@ export default function SignupPage() {
                 id="signup-currency"
                 value={currency}
                 onChange={setCurrency}
-                options={CURRENCY_OPTIONS}
+                options={COMPACT_CURRENCY_OPTIONS}
                 align="end"
                 ariaLabel="Currency"
                 className="w-full"

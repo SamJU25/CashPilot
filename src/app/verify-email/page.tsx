@@ -13,15 +13,24 @@ const verifyTokenCache = new Map<string, Promise<unknown>>();
 function verifyEmailOnce(token: string): Promise<unknown> {
   const cached = verifyTokenCache.get(token);
   if (cached) return cached;
-  const req = api.verifyEmail(token);
+  const req = api.verifyEmail(token).catch((err) => {
+    verifyTokenCache.delete(token);
+    throw err;
+  });
   verifyTokenCache.set(token, req);
   return req;
 }
 
 function VerifyEmailInner() {
   const params = useSearchParams();
-  const token = (params.get('token') ?? '').trim();
+  const [token] = useState(() => (params.get('token') ?? '').trim());
   const hasValidTokenFormat = token.length >= 16;
+
+  useEffect(() => {
+    if (params.has('token')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [params]);
 
   const [status, setStatus] = useState<'loading' | 'verified' | 'error'>(
     hasValidTokenFormat ? 'loading' : 'error',

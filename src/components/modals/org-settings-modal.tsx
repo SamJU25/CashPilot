@@ -7,19 +7,26 @@ import { toast } from 'sonner';
 import { api, type BillingStatusResponse, type ByokModelOption, type ByokProvider, type Org, type User } from '@/lib/api';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
-import { detectBrowserTimezone, formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
+import { CURRENCY_OPTIONS, detectBrowserTimezone, formatMoney, getInitials, SUPPORTED_TIMEZONES } from '@/lib/format';
 import { useTabIndicator } from '@/lib/use-tab-indicator';
+
+function isSafeStripeRedirectUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      (parsed.hostname === 'stripe.com' || parsed.hostname.endsWith('.stripe.com'))
+    );
+  } catch {
+    return false;
+  }
+}
 
 const SETTINGS_TABS = [
   { id: 'workspace', label: 'Workspace' },
   { id: 'account', label: 'Account & Security' },
   { id: 'plan', label: 'Plan & AI' },
 ] as const;
-
-const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
-  value: c.code,
-  label: c.label,
-}));
 
 const BYOK_PROVIDER_OPTIONS: { value: ByokProvider; label: string }[] = [
   { value: 'openrouter', label: 'OpenRouter' },
@@ -97,6 +104,7 @@ interface OrgSettingsModalProps {
   focusSection?: 'general' | 'plan';
   user: User;
   org: Org;
+  cachedMonthlyOutflow?: number | null;
   onUserUpdated: (user: User) => void;
   onUpdated: (org: Org) => void;
 }
@@ -107,6 +115,7 @@ export function OrgSettingsModal({
   focusSection = 'general',
   user,
   org,
+  cachedMonthlyOutflow = null,
   onUserUpdated,
   onUpdated,
 }: OrgSettingsModalProps) {
@@ -144,6 +153,11 @@ export function OrgSettingsModal({
   const [loadingModels, setLoadingModels] = useState(false);
 
   const canManageOrg = user.role === 'owner' || user.role === 'admin';
+  const fetchedTabsRef = useRef<{ orgId: string; plan: boolean; workspace: boolean }>({
+    orgId: '',
+    plan: false,
+    workspace: false,
+  });
   const tabIndicator = useTabIndicator<HTMLDivElement>({
     activeKey: settingsTab,
     enabled: open,
@@ -178,12 +192,14 @@ export function OrgSettingsModal({
     setFetchedModels([]);
     setLoadingModels(false);
     setBillingError(false);
+    fetchedTabsRef.current = { orgId: org.id, plan: false, workspace: false };
     setSettingsTab(focusSection === 'plan' ? 'plan' : 'workspace');
     setShowByok(focusSection === 'plan');
   }, [open, user, org, focusSection]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || settingsTab !== 'plan') return;
+    if (fetchedTabsRef.current.orgId === org.id && fetchedTabsRef.current.plan) return;
     let cancelled = false;
     setBillingLoading(true);
     setBillingError(false);
@@ -192,6 +208,8 @@ export function OrgSettingsModal({
       .getBillingStatus(org.id)
       .then((b) => {
         if (!cancelled) {
+          fetchedTabsRef.current.orgId = org.id;
+          fetchedTabsRef.current.plan = true;
           setBilling(b);
           setBillingError(false);
         }
@@ -205,10 +223,36 @@ export function OrgSettingsModal({
         if (!cancelled) setBillingLoading(false);
       });
 
+    return () => {
+      cancelled = true;
+    };
+  }, [open, org.id, settingsTab]);
+
+  useEffect(() => {
+    if (!open || settingsTab !== 'workspace' || !canManageOrg) return;
+    if (fetchedTabsRef.current.orgId === org.id && fetchedTabsRef.current.workspace) return;
+    if (cachedMonthlyOutflow !== null && Number.isFinite(cachedMonthlyOutflow)) {
+      fetchedTabsRef.current.orgId = org.id;
+      fetchedTabsRef.current.workspace = true;
+      if (cachedMonthlyOutflow <= 0) {
+        setSuggestedBuffer(0);
+      } else {
+        setSuggestedBuffer(
+          cachedMonthlyOutflow >= 1000
+            ? Math.round(cachedMonthlyOutflow / 100) * 100
+            : Math.round(cachedMonthlyOutflow),
+        );
+      }
+      return;
+    }
+    let cancelled = false;
+
     void api
       .getForecast(org.id, 30)
       .then((fc) => {
         if (cancelled) return;
+        fetchedTabsRef.current.orgId = org.id;
+        fetchedTabsRef.current.workspace = true;
         const monthlyOut = fc.baseline.weeks.reduce(
           (sum, w) => sum + (Number(w.outflows) || 0),
           0,
@@ -228,7 +272,7 @@ export function OrgSettingsModal({
     return () => {
       cancelled = true;
     };
-  }, [open, org.id]);
+  }, [open, org.id, settingsTab, canManageOrg, cachedMonthlyOutflow]);
 
   async function refreshBillingStatus(): Promise<BillingStatusResponse | null> {
     setBillingLoading(true);
@@ -887,7 +931,12 @@ export function OrgSettingsModal({
                                     tier === 'pro' && statusObj.billing_provider === 'stripe'
                                       ? await api.createBillingPortal(org.id)
                                       : await api.createCheckout(org.id);
-                                  if (res.url) window.location.href = res.url;
+                                  if (res.url) {
+                                    if (!isSafeStripeRedirectUrl(res.url)) {
+                                      throw new Error('Unexpected checkout redirect URL');
+                                    }
+                                    window.location.href = res.url;
+                                  }
                                 } catch (err) {
                                   toast.error(err instanceof Error ? err.message : 'Billing action failed');
                                 } finally {
@@ -927,7 +976,12 @@ export function OrgSettingsModal({
                                 setTopupBusy(true);
                                 try {
                                   const res = await api.createTopupCheckout(org.id);
-                                  if (res.url) window.location.href = res.url;
+                                  if (res.url) {
+                                    if (!isSafeStripeRedirectUrl(res.url)) {
+                                      throw new Error('Unexpected checkout redirect URL');
+                                    }
+                                    window.location.href = res.url;
+                                  }
                                 } catch (err) {
                                   toast.error(err instanceof Error ? err.message : 'Top-up checkout failed');
                                 } finally {
