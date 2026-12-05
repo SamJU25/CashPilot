@@ -577,7 +577,7 @@ export function OrgSettingsModal({
                                   : `${remaining.toLocaleString()} AI tokens remaining this month`
                                 : topupBal > 0
                                   ? `${topupBal.toLocaleString()} extra AI tokens remaining`
-                                  : 'Quick answers included. Upgrade to Pro for full AI.'}
+                                  : 'Forecasts, bills & basic Q&A included.'}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -693,14 +693,10 @@ export function OrgSettingsModal({
                         ) : (
                           <>
                             <QuotaBar
-                              label="Monthly full AI"
-                              valueLabel={`0 / ${proMillions} (unlocks with Pro)`}
+                              label="AI assistant"
+                              valueLabel={`0 / ${proMillions} tokens (Pro)`}
                               pct={0}
                             />
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>Quick assistant</span>
-                              <span className="font-medium text-ink">Included</span>
-                            </div>
                             <div className="flex items-center justify-between gap-2 text-muted">
                               <span>With Pro (${proPrice}/mo)</span>
                               <span className="font-medium text-ink tabular-nums">
