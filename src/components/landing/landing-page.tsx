@@ -1371,16 +1371,6 @@ export function LandingPage() {
                     Sign in
                   </Link>
                 </li>
-                <li>
-                  <Link href="/privacy" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
-                    Privacy Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/terms" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
-                    Terms of Service
-                  </Link>
-                </li>
               </ul>
             </div>
           </div>
