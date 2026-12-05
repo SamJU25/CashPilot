@@ -98,6 +98,8 @@ export function OrgSettingsModal({
   onUpdated,
 }: OrgSettingsModalProps) {
   const planSectionRef = useRef<HTMLElement>(null);
+  const wasOpenRef = useRef(false);
+  const modelsReqSeqRef = useRef(0);
   const [fullName, setFullName] = useState(user.full_name);
   const [name, setName] = useState(org.name);
   const [currency, setCurrency] = useState(org.base_currency);
@@ -115,6 +117,8 @@ export function OrgSettingsModal({
 
   // Billing & Optional BYOK state
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingError, setBillingError] = useState(false);
   const [billingBusy, setBillingBusy] = useState(false);
   const [topupBusy, setTopupBusy] = useState(false);
   const [showByok, setShowByok] = useState(false);
@@ -125,18 +129,23 @@ export function OrgSettingsModal({
   const [fetchedModels, setFetchedModels] = useState<ByokModelOption[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
 
+  const canManageOrg = user.role === 'owner' || user.role === 'admin';
+
+  // Reset form fields and accordions only when opening (not when org updates via BYOK save)
   useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    const detectedTz = detectBrowserTimezone();
-    const initialTz =
-      (!org.timezone || org.timezone === 'UTC') && detectedTz && detectedTz !== 'UTC'
-        ? detectedTz
-        : org.timezone || 'UTC';
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open) {
+      modelsReqSeqRef.current += 1;
+      setLoadingModels(false);
+      return;
+    }
+    if (!justOpened) return;
+
     setFullName(user.full_name);
     setName(org.name);
     setCurrency(org.base_currency);
-    setTimezone(initialTz);
+    setTimezone(org.timezone || 'UTC');
     setSafetyBuffer(org.safety_buffer);
     setMaxApr(org.max_apr);
     setShowPassword(false);
@@ -149,26 +158,31 @@ export function OrgSettingsModal({
     setByokModel(org.byok_model || '');
     setByokKeyInput('');
     setFetchedModels([]);
+    setLoadingModels(false);
+    setBillingError(false);
+  }, [open, user, org]);
 
-    if (focusSection === 'plan') {
-      requestAnimationFrame(() => {
-        const reduced =
-          typeof window !== 'undefined' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        planSectionRef.current?.scrollIntoView({
-          behavior: reduced ? 'auto' : 'smooth',
-          block: 'start',
-        });
-      });
-    }
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setBillingLoading(true);
+    setBillingError(false);
 
     void api
       .getBillingStatus(org.id)
       .then((b) => {
-        if (!cancelled) setBilling(b);
+        if (!cancelled) {
+          setBilling(b);
+          setBillingError(false);
+        }
       })
       .catch(() => {
-        // Ignore non-critical billing fetch errors
+        if (!cancelled) {
+          setBillingError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBillingLoading(false);
       });
 
     void api
@@ -194,7 +208,76 @@ export function OrgSettingsModal({
     return () => {
       cancelled = true;
     };
-  }, [user, org, open, focusSection]);
+  }, [open, org.id]);
+
+  async function refreshBillingStatus(): Promise<BillingStatusResponse | null> {
+    setBillingLoading(true);
+    setBillingError(false);
+    try {
+      const b = await api.getBillingStatus(org.id);
+      setBilling(b);
+      return b;
+    } catch {
+      setBillingError(true);
+      toast.error('Could not load billing status. Try again.');
+      return null;
+    } finally {
+      setBillingLoading(false);
+    }
+  }
+
+  async function saveByokConfig(showSuccessToast = true): Promise<boolean> {
+    if (!canManageOrg) {
+      toast.error('Only workspace owners or admins can update AI key settings');
+      return false;
+    }
+    if (!byokProvider) {
+      toast.error('Select a provider first');
+      return false;
+    }
+    const trimmedKey = byokKeyInput.trim();
+    const changingProvider = Boolean(
+      org.has_byok_key && org.byok_provider && byokProvider !== org.byok_provider,
+    );
+    if ((!org.has_byok_key || changingProvider) && !trimmedKey) {
+      toast.error(
+        changingProvider
+          ? 'Enter a new API key for this provider'
+          : 'Enter an API key first',
+      );
+      return false;
+    }
+    if (trimmedKey) {
+      if (/[\s\u0000-\u001f\u007f]/.test(trimmedKey)) {
+        toast.error('API key must not contain spaces or line breaks');
+        return false;
+      }
+      if (trimmedKey.length < 12) {
+        toast.error('API key looks too short');
+        return false;
+      }
+    }
+
+    setByokSaving(true);
+    try {
+      const updated = await api.updateByok(org.id, {
+        provider: byokProvider,
+        model: byokModel.trim(),
+        ...(trimmedKey ? { api_key: trimmedKey } : {}),
+      });
+      onUpdated(updated);
+      setByokKeyInput('');
+      if (showSuccessToast) {
+        toast.success('Custom AI key saved');
+      }
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save key');
+      return false;
+    } finally {
+      setByokSaving(false);
+    }
+  }
 
   async function handleSaveAll(e: React.FormEvent) {
     e.preventDefault();
@@ -204,13 +287,14 @@ export function OrgSettingsModal({
       toast.error('Full name is required');
       return;
     }
-    if (!cleanOrgName) {
+    if (canManageOrg && !cleanOrgName) {
       toast.error('Company name is required');
       return;
     }
 
     const hasLocalPassword = user.has_password !== false;
-    const wantsPasswordChange = Boolean(currentPassword || newPassword || confirmPassword);
+    const wantsPasswordChange =
+      showPassword && Boolean(currentPassword || newPassword || confirmPassword);
     if (wantsPasswordChange) {
       if (hasLocalPassword && !currentPassword) {
         toast.error('Enter your current password');
@@ -224,6 +308,20 @@ export function OrgSettingsModal({
         toast.error('New passwords do not match');
         return;
       }
+    }
+
+    const trimmedByokKey = byokKeyInput.trim();
+    const trimmedByokModel = byokModel.trim();
+    const byokModelUpdated = Boolean(
+      org.has_byok_key &&
+        byokProvider &&
+        byokProvider === org.byok_provider &&
+        trimmedByokModel !== (org.byok_model || ''),
+    );
+    const wantsByokSave = canManageOrg && (Boolean(trimmedByokKey) || byokModelUpdated);
+    if (trimmedByokKey && !byokProvider) {
+      toast.error('Select a provider for your AI key');
+      return;
     }
 
     setSaving(true);
@@ -241,6 +339,10 @@ export function OrgSettingsModal({
         setNewPassword('');
         setConfirmPassword('');
       }
+      if (wantsByokSave) {
+        const okByok = await saveByokConfig(false);
+        if (!okByok) return;
+      }
       const tasks: Promise<unknown>[] = [];
       if (cleanFullName !== user.full_name) {
         tasks.push(
@@ -249,24 +351,28 @@ export function OrgSettingsModal({
           }),
         );
       }
-      tasks.push(
-        api
-          .updateOrg(org.id, {
-            name: cleanOrgName,
-            base_currency: currency,
-            timezone,
-            safety_buffer: safetyBuffer || '0',
-            max_apr: maxApr || '36',
-          })
-          .then((updated) => {
-            onUpdated(updated);
-          }),
-      );
+      if (canManageOrg) {
+        tasks.push(
+          api
+            .updateOrg(org.id, {
+              name: cleanOrgName,
+              base_currency: currency,
+              timezone,
+              safety_buffer: safetyBuffer || '0',
+              max_apr: maxApr || '36',
+            })
+            .then((updated) => {
+              onUpdated(updated);
+            }),
+        );
+      }
       await Promise.all(tasks);
       toast.success(
         wantsPasswordChange
           ? 'Settings and password updated'
-          : 'Settings saved',
+          : wantsByokSave
+            ? 'Settings and AI key saved'
+            : 'Settings saved',
       );
       onOpenChange(false);
     } catch (err) {
@@ -284,11 +390,28 @@ export function OrgSettingsModal({
       : []),
   ];
 
+  const isZeroDecCurrency = currency === 'JPY';
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/40 z-50" />
-        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col">
+        <Dialog.Content
+          onOpenAutoFocus={(e) => {
+            if (focusSection === 'plan') {
+              e.preventDefault();
+              planSectionRef.current?.focus({ preventScroll: true });
+              const reduced =
+                typeof window !== 'undefined' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              planSectionRef.current?.scrollIntoView({
+                behavior: reduced ? 'auto' : 'smooth',
+                block: 'start',
+              });
+            }
+          }}
+          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+        >
           {/* Header */}
           <div className="px-6 pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
             <div>
@@ -308,11 +431,12 @@ export function OrgSettingsModal({
           </div>
 
           {/* Single Scrollable Body */}
-          <form
-            id="settings-form"
-            onSubmit={handleSaveAll}
-            className="p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs"
-          >
+          <div className="p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs">
+            <form
+              id="settings-form"
+              onSubmit={handleSaveAll}
+              className="space-y-6"
+            >
             {/* Profile Section */}
             <section className="space-y-3.5">
               <div className="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
@@ -386,10 +510,14 @@ export function OrgSettingsModal({
                     ariaLabel="Timezone"
                     className="w-full"
                   />
-                  {org.timezone === 'UTC' && timezone !== 'UTC' && browserTz === timezone && (
-                    <p className="text-[11px] text-muted leading-snug pt-0.5">
-                      Detected from your browser. Save changes to apply.
-                    </p>
+                  {timezone === 'UTC' && browserTz && browserTz !== 'UTC' && (
+                    <button
+                      type="button"
+                      onClick={() => setTimezone(browserTz)}
+                      className="text-[11px] text-accent hover:underline text-left leading-snug pt-0.5"
+                    >
+                      Use browser timezone ({browserTz})
+                    </button>
                   )}
                 </div>
               </div>
@@ -404,7 +532,7 @@ export function OrgSettingsModal({
                     type="number"
                     inputMode="decimal"
                     min={0}
-                    step="0.01"
+                    step={isZeroDecCurrency ? '1' : '0.01'}
                     value={safetyBuffer}
                     onChange={(e) => setSafetyBuffer(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
@@ -417,7 +545,13 @@ export function OrgSettingsModal({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setSafetyBuffer(suggestedBuffer.toFixed(2))}
+                        onClick={() =>
+                          setSafetyBuffer(
+                            isZeroDecCurrency
+                              ? String(Math.round(suggestedBuffer))
+                              : String(suggestedBuffer),
+                          )
+                        }
                         className="text-[11px] text-accent hover:underline text-left leading-snug"
                       >
                         Use 1-mo expenses (~
@@ -453,7 +587,16 @@ export function OrgSettingsModal({
               <button
                 type="button"
                 aria-expanded={showPassword}
-                onClick={() => setShowPassword((v) => !v)}
+                onClick={() => {
+                  setShowPassword((v) => {
+                    if (v) {
+                      setCurrentPassword('');
+                      setNewPassword('');
+                      setConfirmPassword('');
+                    }
+                    return !v;
+                  });
+                }}
                 className="w-full flex items-center justify-between text-left py-1 text-ink hover:opacity-80 transition-opacity duration-150"
               >
                 <span className="inline-flex items-center gap-2 font-medium">
@@ -516,9 +659,14 @@ export function OrgSettingsModal({
                 </div>
               </div>
             </section>
+            </form>
 
             {/* Plan, AI Token Quota & Optional BYOK */}
-            <section ref={planSectionRef} className="pt-5 border-t border-line space-y-3">
+            <section
+              ref={planSectionRef}
+              tabIndex={-1}
+              className="pt-5 border-t border-line space-y-3 outline-none"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 font-medium text-ink">
                   <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.6} />
@@ -573,7 +721,9 @@ export function OrgSettingsModal({
                               ? `Connected to your ${org.byok_provider ?? 'custom'} key (••••${org.byok_key_last4 ?? '****'})`
                               : tier === 'pro'
                                 ? monthlyExhausted
-                                  ? `Monthly allowance reached — add a $${packPrice} (+${packMillions}) pack to keep chatting.`
+                                  ? topupBal > 0
+                                    ? `Monthly allowance reached — using ${topupBal.toLocaleString()} extra tokens`
+                                    : `Monthly allowance reached — add a $${packPrice} (+${packMillions}) pack to keep chatting.`
                                   : `${remaining.toLocaleString()} AI tokens remaining this month`
                                 : topupBal > 0
                                   ? `${topupBal.toLocaleString()} extra AI tokens remaining`
@@ -581,51 +731,70 @@ export function OrgSettingsModal({
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={
-                              billingBusy || topupBusy || (tier === 'pro' && billing?.billing_provider !== 'stripe')
-                            }
-                            onClick={async () => {
-                              if (tier === 'pro' && billing?.billing_provider !== 'stripe') {
-                                return;
-                              }
-                              if (!billing?.stripe_configured) {
-                                setShowByok(true);
-                                toast.info(
-                                  'Online checkout is not enabled yet. Connect your own API key below or contact support.',
-                                );
-                                return;
-                              }
-                              setBillingBusy(true);
-                              try {
-                                const res =
-                                  tier === 'pro' && billing.billing_provider === 'stripe'
-                                    ? await api.createBillingPortal(org.id)
-                                    : await api.createCheckout(org.id);
-                                if (res.url) window.location.href = res.url;
-                              } catch (err) {
-                                toast.error(err instanceof Error ? err.message : 'Billing action failed');
-                              } finally {
-                                setBillingBusy(false);
-                              }
-                            }}
-                            className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40 shrink-0"
-                          >
-                            {billingBusy
-                              ? 'Opening…'
-                              : tier === 'pro'
-                                ? billing?.billing_provider === 'stripe'
-                                  ? 'Manage billing'
-                                  : 'Pro active'
-                                : `Upgrade ($${proPrice}/mo)`}
-                          </button>
+                          {tier === 'pro' && billing?.billing_provider !== 'stripe' ? (
+                            billingLoading ? (
+                              <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-muted font-medium">
+                                Checking…
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-ink font-medium">
+                                Pro active
+                              </span>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!canManageOrg || billingLoading || billingBusy || topupBusy}
+                              onClick={async () => {
+                                let statusObj = billing;
+                                if (!statusObj || billingError) {
+                                  statusObj = await refreshBillingStatus();
+                                  if (!statusObj) return;
+                                }
+                                if (!statusObj.stripe_configured) {
+                                  setShowByok(true);
+                                  toast.info(
+                                    'Online checkout is not enabled yet. Connect your own API key below or contact support.',
+                                  );
+                                  return;
+                                }
+                                setBillingBusy(true);
+                                try {
+                                  const res =
+                                    tier === 'pro' && statusObj.billing_provider === 'stripe'
+                                      ? await api.createBillingPortal(org.id)
+                                      : await api.createCheckout(org.id);
+                                  if (res.url) window.location.href = res.url;
+                                } catch (err) {
+                                  toast.error(err instanceof Error ? err.message : 'Billing action failed');
+                                } finally {
+                                  setBillingBusy(false);
+                                }
+                              }}
+                              className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40 shrink-0"
+                            >
+                              {billingLoading
+                                ? 'Loading…'
+                                : billingBusy
+                                  ? 'Opening…'
+                                  : billingError && !billing
+                                    ? 'Retry billing'
+                                    : tier === 'pro'
+                                      ? 'Manage billing'
+                                      : `Upgrade ($${proPrice}/mo)`}
+                            </button>
+                          )}
                           {showTopupButton && (
                             <button
                               type="button"
-                              disabled={topupBusy || billingBusy}
+                              disabled={!canManageOrg || billingLoading || topupBusy || billingBusy}
                               onClick={async () => {
-                                if (!billing?.topup_configured) {
+                                let statusObj = billing;
+                                if (!statusObj || billingError) {
+                                  statusObj = await refreshBillingStatus();
+                                  if (!statusObj) return;
+                                }
+                                if (!statusObj.topup_configured) {
                                   setShowByok(true);
                                   toast.info(
                                     'Pay-as-you-go checkout is not enabled yet. Connect your own API key below or contact support.',
@@ -740,6 +909,8 @@ export function OrgSettingsModal({
                       <SelectField
                         value={byokProvider}
                         onChange={(v) => {
+                          modelsReqSeqRef.current += 1;
+                          setLoadingModels(false);
                           setByokProvider(v as ByokProvider);
                           setFetchedModels([]);
                           if (v !== org.byok_provider) setByokModel('');
@@ -759,23 +930,28 @@ export function OrgSettingsModal({
                           (byokKeyInput.trim() || (org.has_byok_key && org.byok_provider === byokProvider)) && (
                           <button
                             type="button"
-                            disabled={loadingModels}
+                            disabled={loadingModels || !canManageOrg}
                             onClick={async () => {
                               if (!byokProvider) return;
+                              const reqId = ++modelsReqSeqRef.current;
                               setLoadingModels(true);
                               try {
                                 const res = await api.listByokModels(org.id, {
                                   provider: byokProvider,
                                   ...(byokKeyInput.trim() ? { api_key: byokKeyInput.trim() } : {}),
                                 });
+                                if (reqId !== modelsReqSeqRef.current) return;
                                 setFetchedModels(res.models);
                                 if (res.models.length === 0) {
                                   toast.info('No models returned. Enter any model ID manually.');
                                 }
                               } catch (err) {
+                                if (reqId !== modelsReqSeqRef.current) return;
                                 toast.error(err instanceof Error ? err.message : 'Could not fetch models');
                               } finally {
-                                setLoadingModels(false);
+                                if (reqId === modelsReqSeqRef.current) {
+                                  setLoadingModels(false);
+                                }
                               }
                             }}
                             className="text-[11px] font-medium text-accent hover:underline disabled:opacity-40"
@@ -807,10 +983,17 @@ export function OrgSettingsModal({
                       <input
                         id="settings-byok-model"
                         type="text"
+                        disabled={!canManageOrg}
                         value={byokModel}
                         onChange={(e) => setByokModel(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void saveByokConfig(true);
+                          }
+                        }}
                         placeholder="Leave blank for provider default"
-                        className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink"
+                        className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -820,41 +1003,29 @@ export function OrgSettingsModal({
                     </label>
                     <PasswordInput
                       id="settings-byok-key"
+                      disabled={!canManageOrg}
+                      autoComplete="off"
                       value={byokKeyInput}
                       onChange={(e) => setByokKeyInput(e.target.value)}
-                      placeholder={org.has_byok_key ? 'Enter new key to replace' : 'Paste your provider API key'}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void saveByokConfig(true);
+                        }
+                      }}
+                      placeholder={
+                        org.has_byok_key && byokProvider === org.byok_provider
+                          ? 'Enter new key to replace'
+                          : 'Paste your provider API key'
+                      }
                       className="bg-surface"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={byokSaving}
-                      onClick={async () => {
-                        if (!byokProvider) {
-                          toast.error('Select a provider first');
-                          return;
-                        }
-                        if (!org.has_byok_key && !byokKeyInput.trim()) {
-                          toast.error('Enter an API key first');
-                          return;
-                        }
-                        setByokSaving(true);
-                        try {
-                          const updated = await api.updateByok(org.id, {
-                            provider: byokProvider,
-                            model: byokModel.trim(),
-                            ...(byokKeyInput.trim() ? { api_key: byokKeyInput.trim() } : {}),
-                          });
-                          onUpdated(updated);
-                          setByokKeyInput('');
-                          toast.success('Custom AI key saved');
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : 'Could not save key');
-                        } finally {
-                          setByokSaving(false);
-                        }
-                      }}
+                      disabled={byokSaving || !canManageOrg}
+                      onClick={() => void saveByokConfig(true)}
                       className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                     >
                       {byokSaving ? 'Saving…' : 'Save key'}
@@ -862,9 +1033,11 @@ export function OrgSettingsModal({
                     {org.has_byok_key && (
                       <button
                         type="button"
-                        disabled={byokSaving}
+                        disabled={byokSaving || !canManageOrg}
                         onClick={async () => {
                           setByokSaving(true);
+                          modelsReqSeqRef.current += 1;
+                          setLoadingModels(false);
                           try {
                             const updated = await api.updateByok(org.id, { clear_key: true });
                             onUpdated(updated);
@@ -889,7 +1062,7 @@ export function OrgSettingsModal({
                 </div>
               </div>
             </section>
-          </form>
+          </div>
 
           {/* Clean Footer */}
           <div className="px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">

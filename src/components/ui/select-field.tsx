@@ -59,6 +59,8 @@ export function SelectField({
           align={align}
           sideOffset={6}
           collisionPadding={8}
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
           className="cp-popover z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-16px))] max-h-60 overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
         >
           {options.map((opt) => {
