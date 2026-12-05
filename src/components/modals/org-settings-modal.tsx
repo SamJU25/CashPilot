@@ -8,6 +8,13 @@ import { api, type BillingStatusResponse, type ByokModelOption, type ByokProvide
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
 import { detectBrowserTimezone, formatMoney, getInitials, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } from '@/lib/format';
+import { useTabIndicator } from '@/lib/use-tab-indicator';
+
+const SETTINGS_TABS = [
+  { id: 'workspace', label: 'Workspace' },
+  { id: 'account', label: 'Account & Security' },
+  { id: 'plan', label: 'Plan & AI' },
+] as const;
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   value: c.code,
@@ -66,11 +73,13 @@ function formatResetTimestamp(
     const dt = new Date(iso);
     if (Number.isNaN(dt.getTime())) return null;
     if (mode === 'time') {
-      return new Intl.DateTimeFormat(undefined, {
+      const localTime = new Intl.DateTimeFormat(undefined, {
         timeZone: tz || 'UTC',
         hour: 'numeric',
         minute: '2-digit',
       }).format(dt);
+      const isUtcTz = (tz || 'UTC').toUpperCase() === 'UTC';
+      return isUtcTz ? `${localTime} UTC` : `${localTime} (00:00 UTC)`;
     }
     return new Intl.DateTimeFormat(undefined, {
       timeZone: tz || 'UTC',
@@ -101,9 +110,10 @@ export function OrgSettingsModal({
   onUserUpdated,
   onUpdated,
 }: OrgSettingsModalProps) {
-  const planSectionRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(false);
   const modelsReqSeqRef = useRef(0);
+  const [settingsTab, setSettingsTab] = useState<'workspace' | 'account' | 'plan'>('workspace');
+  const [resendingVerify, setResendingVerify] = useState(false);
   const [fullName, setFullName] = useState(user.full_name);
   const [name, setName] = useState(org.name);
   const [currency, setCurrency] = useState(org.base_currency);
@@ -134,6 +144,10 @@ export function OrgSettingsModal({
   const [loadingModels, setLoadingModels] = useState(false);
 
   const canManageOrg = user.role === 'owner' || user.role === 'admin';
+  const tabIndicator = useTabIndicator<HTMLDivElement>({
+    activeKey: settingsTab,
+    enabled: open,
+  });
 
   // Reset form fields and accordions only when opening (not when org updates via BYOK save)
   useEffect(() => {
@@ -164,7 +178,9 @@ export function OrgSettingsModal({
     setFetchedModels([]);
     setLoadingModels(false);
     setBillingError(false);
-  }, [open, user, org]);
+    setSettingsTab(focusSection === 'plan' ? 'plan' : 'workspace');
+    setShowByok(focusSection === 'plan');
+  }, [open, user, org, focusSection]);
 
   useEffect(() => {
     if (!open) return;
@@ -322,7 +338,11 @@ export function OrgSettingsModal({
         byokProvider === org.byok_provider &&
         trimmedByokModel !== (org.byok_model || ''),
     );
-    const wantsByokSave = canManageOrg && (Boolean(trimmedByokKey) || byokModelUpdated);
+    const byokProviderChanged = Boolean(
+      org.has_byok_key && byokProvider && byokProvider !== (org.byok_provider || ''),
+    );
+    const wantsByokSave =
+      canManageOrg && (Boolean(trimmedByokKey) || byokModelUpdated || byokProviderChanged);
     if (trimmedByokKey && !byokProvider) {
       toast.error('Select a provider for your AI key');
       return;
@@ -395,299 +415,384 @@ export function OrgSettingsModal({
   ];
 
   const isZeroDecCurrency = currency === 'JPY';
+  const hasPasswordInputs = Boolean(
+    showPassword && (currentPassword || newPassword || confirmPassword),
+  );
+  const hasByokChanges = Boolean(
+    canManageOrg &&
+      (byokKeyInput.trim() ||
+        (org.has_byok_key && byokProvider && byokProvider !== (org.byok_provider || '')) ||
+        (org.has_byok_key &&
+          byokProvider === org.byok_provider &&
+          byokModel.trim() !== (org.byok_model || ''))),
+  );
+  const hasUnsavedChanges =
+    fullName.trim() !== user.full_name ||
+    hasPasswordInputs ||
+    hasByokChanges ||
+    (canManageOrg &&
+      (name.trim() !== org.name ||
+        currency !== org.base_currency ||
+        timezone !== (org.timezone || 'UTC') ||
+        safetyBuffer !== org.safety_buffer ||
+        maxApr !== org.max_apr));
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/40 z-50" />
         <Dialog.Content
-          onOpenAutoFocus={(e) => {
-            if (focusSection === 'plan') {
-              e.preventDefault();
-              planSectionRef.current?.focus({ preventScroll: true });
-              const reduced =
-                typeof window !== 'undefined' &&
-                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-              planSectionRef.current?.scrollIntoView({
-                behavior: reduced ? 'auto' : 'smooth',
-                block: 'start',
-              });
-            }
-          }}
-          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-24px)] sm:w-[calc(100vw-32px)] max-w-lg rounded-2xl bg-surface border border-line shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-24px)] sm:w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line shadow-lg overflow-hidden h-[min(540px,88dvh)] flex flex-col"
         >
-          {/* Header */}
-          <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-4 border-b border-line flex items-start justify-between gap-3 shrink-0">
-            <div>
-              <Dialog.Title className="text-sm font-semibold text-ink">
-                Settings
-              </Dialog.Title>
-              <Dialog.Description className="text-xs text-muted mt-0.5">
-                Profile, workspace defaults, and billing
-              </Dialog.Description>
+          {/* Header + Clean Settings Navigation Tabs */}
+          <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-0 border-b border-line shrink-0 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <Dialog.Title className="text-sm font-semibold text-ink">
+                  Settings
+                </Dialog.Title>
+                <Dialog.Description className="text-xs text-muted mt-0.5">
+                  Workspace defaults, account security, and AI billing
+                </Dialog.Description>
+              </div>
+              <Dialog.Close
+                className="pressable p-2 -mr-1 -mt-1 rounded-lg text-muted hover:text-ink hover:bg-subtle/60"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" strokeWidth={1.6} />
+              </Dialog.Close>
             </div>
-            <Dialog.Close
-              className="pressable p-2 -mr-1 -mt-1 rounded-lg text-muted hover:text-ink hover:bg-subtle/60"
-              aria-label="Close"
+            <div
+              ref={tabIndicator.containerRef}
+              role="tablist"
+              aria-label="Settings sections"
+              className="relative flex items-center gap-4 text-xs -mb-px"
             >
-              <X className="w-4 h-4" strokeWidth={1.6} />
-            </Dialog.Close>
+              {SETTINGS_TABS.map((t) => {
+                const active = settingsTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    ref={tabIndicator.registerTab(t.id)}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSettingsTab(t.id)}
+                    className={`py-2.5 font-medium transition-colors duration-150 whitespace-nowrap ${
+                      active
+                        ? !tabIndicator.underlineClipPath
+                          ? 'text-ink shadow-[inset_0_-2px_0_0_var(--text-primary)]'
+                          : 'text-ink'
+                        : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+              <span
+                aria-hidden="true"
+                data-ready={tabIndicator.ready ? 'true' : 'false'}
+                className="pointer-events-none absolute left-0 right-0 bottom-0 h-[2px] bg-ink cp-tab-indicator"
+                style={{
+                  clipPath: tabIndicator.underlineClipPath ?? 'inset(0px 100% 0px 0px)',
+                }}
+              />
+            </div>
           </div>
 
-          {/* Single Scrollable Body */}
-          <div className="p-4 sm:p-6 overflow-y-auto scroll-contain flex-1 space-y-6 text-xs">
-            <form
-              id="settings-form"
-              onSubmit={handleSaveAll}
-              className="space-y-6"
-            >
-            {/* Profile Section */}
-            <section className="space-y-4">
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
-                <div className="w-9 h-9 rounded-full bg-ink text-canvas flex items-center justify-center text-xs font-semibold shrink-0">
-                  {getInitials(fullName || user.full_name)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-ink truncate" title={fullName || user.full_name}>
-                    {fullName || user.full_name}
-                  </div>
-                  <div className="text-muted truncate" title={user.email}>
-                    {user.email}
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded-md bg-subtle text-ink-2 capitalize text-[11px] font-medium shrink-0">
-                  {user.role}
-                </span>
-              </div>
-
-              <label className="block space-y-1.5">
-                <span className="text-muted">Full name</span>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
-                />
-              </label>
-            </section>
-
-            {/* Workspace Section */}
-            <section className="pt-6 border-t border-line space-y-4">
-              <h3 className="text-[13px] font-semibold text-ink">Workspace</h3>
-
-              <label className="block space-y-1.5">
-                <span className="text-muted">Company name</span>
-                <input
-                  type="text"
-                  required
-                  disabled={!canManageOrg}
-                  maxLength={120}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink disabled:opacity-60"
-                />
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <span className="text-muted block">Base currency</span>
-                  <SelectField
-                    value={currency}
-                    onChange={setCurrency}
-                    options={CURRENCY_OPTIONS}
-                    ariaLabel="Base currency"
-                    disabled={!canManageOrg}
-                    className="w-full"
-                  />
-                  {currency !== org.base_currency && (
-                    <p className="text-[11px] text-warning leading-snug pt-0.5">
-                      Updates display symbols only — check your safety buffer
-                    </p>
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <span className="text-muted block">Timezone</span>
-                  <SelectField
-                    value={timezone}
-                    onChange={setTimezone}
-                    options={tzOptions}
-                    ariaLabel="Timezone"
-                    disabled={!canManageOrg}
-                    className="w-full"
-                  />
-                  {timezone === 'UTC' && browserTz && browserTz !== 'UTC' && (
-                    <button
-                      type="button"
-                      onClick={() => setTimezone(browserTz)}
-                      className="text-[11px] text-accent hover:underline text-left leading-snug pt-0.5 py-1"
-                    >
-                      Use browser timezone ({browserTz})
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label htmlFor="org-safety-buffer" className="block text-muted">
-                    Safety buffer ({currency})
-                  </label>
-                  <input
-                    id="org-safety-buffer"
-                    type="number"
-                    inputMode="decimal"
-                    disabled={!canManageOrg}
-                    min={0}
-                    step={isZeroDecCurrency ? '1' : '0.01'}
-                    value={safetyBuffer}
-                    onChange={(e) => setSafetyBuffer(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink disabled:opacity-60"
-                  />
-                  {suggestedBuffer !== null && suggestedBuffer > 0 ? (
-                    Math.abs((Number(safetyBuffer) || 0) - suggestedBuffer) < 1 ? (
-                      <p className="text-[11px] text-muted leading-snug">
-                        Matches ~1 month of expenses
-                      </p>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSafetyBuffer(
-                            isZeroDecCurrency
-                              ? String(Math.round(suggestedBuffer))
-                              : String(suggestedBuffer),
-                          )
-                        }
-                        className="text-[11px] text-accent hover:underline text-left leading-snug py-1"
-                      >
-                        Use 1-mo expenses (~
-                        {formatMoney(suggestedBuffer, currency, { decimals: false })})
-                      </button>
-                    )
-                  ) : (
-                    <p className="text-[11px] text-muted leading-snug">
-                      {suggestedBuffer === 0
-                        ? 'Import a CSV or add bills to estimate 1-mo expenses'
-                        : 'Suggested: ~1 month of expenses'}
-                    </p>
-                  )}
-                </div>
-
-                <label className="block space-y-1.5">
-                  <span className="text-muted">Max fair APR (%)</span>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    disabled={!canManageOrg}
-                    min={1}
-                    max={500}
-                    step="0.5"
-                    value={maxApr}
-                    onChange={(e) => setMaxApr(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink disabled:opacity-60"
-                  />
-                </label>
-              </div>
-            </section>
-
-            {/* Collapsible Password Section */}
-            <section className="pt-6 border-t border-line space-y-3">
-              <button
-                type="button"
-                aria-expanded={showPassword}
-                onClick={() => {
-                  setShowPassword((v) => {
-                    if (v) {
-                      setCurrentPassword('');
-                      setNewPassword('');
-                      setConfirmPassword('');
-                    }
-                    return !v;
-                  });
-                }}
-                className="w-full flex items-center justify-between text-left py-2 text-ink hover:opacity-80 transition-opacity duration-150"
-              >
-                <span className="inline-flex items-center gap-2 text-[13px] font-semibold">
-                  <Lock className="w-4 h-4 text-muted" strokeWidth={1.6} />
-                  {user.has_password === false ? 'Set password' : 'Change password'}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showPassword ? 'rotate-0' : '-rotate-90'}`}
-                  strokeWidth={1.6}
-                />
-              </button>
-
-              <div className="cp-collapse" data-open={showPassword ? 'true' : 'false'}>
-                <div className="cp-collapse-inner">
-                  <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
-                  {user.has_password !== false && (
-                    <div className="space-y-1.5">
-                      <label htmlFor="settings-current-password" className="block text-muted">
-                        Current password
-                      </label>
-                      <PasswordInput
-                        id="settings-current-password"
-                        autoComplete="current-password"
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="bg-surface"
-                      />
+          {/* Tabbed Body */}
+          <div className="p-4 sm:p-6 overflow-y-auto [scrollbar-gutter:stable] scroll-contain flex-1 text-xs">
+            <form id="settings-form" onSubmit={handleSaveAll} className="space-y-5">
+              {settingsTab === 'workspace' && (
+                <section key="workspace" className="space-y-4 cp-tab-panel">
+                  {!canManageOrg && (
+                    <div className="p-3 rounded-lg bg-canvas border border-line text-[11px] text-muted">
+                      Read-only — contact a workspace owner or admin to edit workspace settings.
                     </div>
                   )}
+
+                  <label className="block space-y-1.5">
+                    <span className="text-muted">Company name</span>
+                    <input
+                      type="text"
+                      required
+                      disabled={!canManageOrg}
+                      maxLength={120}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink disabled:opacity-60"
+                    />
+                  </label>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label htmlFor="settings-new-password" className="block text-muted">
-                        New password
-                      </label>
-                      <PasswordInput
-                        id="settings-new-password"
-                        minLength={8}
-                        autoComplete="new-password"
-                        placeholder="Min 8 characters"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        className="bg-surface"
+                      <span className="text-muted block">Base currency</span>
+                      <SelectField
+                        value={currency}
+                        onChange={setCurrency}
+                        options={CURRENCY_OPTIONS}
+                        ariaLabel="Base currency"
+                        disabled={!canManageOrg}
+                        className="w-full"
                       />
+                      {currency !== org.base_currency && (
+                        <p className="text-[11px] text-warning leading-snug pt-0.5">
+                          Updates display symbols only — check your safety buffer
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-1.5">
-                      <label htmlFor="settings-confirm-password" className="block text-muted">
-                        Confirm new password
-                      </label>
-                      <PasswordInput
-                        id="settings-confirm-password"
-                        minLength={8}
-                        autoComplete="new-password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="bg-surface"
+                      <span className="text-muted block">Timezone</span>
+                      <SelectField
+                        value={timezone}
+                        onChange={setTimezone}
+                        options={tzOptions}
+                        ariaLabel="Timezone"
+                        disabled={!canManageOrg}
+                        className="w-full"
                       />
+                      {timezone === 'UTC' && browserTz && browserTz !== 'UTC' && canManageOrg && (
+                        <button
+                          type="button"
+                          onClick={() => setTimezone(browserTz)}
+                          className="text-[11px] text-accent hover:underline text-left leading-snug pt-0.5 py-1"
+                        >
+                          Use browser timezone ({browserTz})
+                        </button>
+                      )}
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label htmlFor="org-safety-buffer" className="block text-muted">
+                        Safety buffer ({currency})
+                      </label>
+                      <input
+                        id="org-safety-buffer"
+                        type="number"
+                        inputMode="decimal"
+                        disabled={!canManageOrg}
+                        min={0}
+                        step={isZeroDecCurrency ? '1' : '0.01'}
+                        value={safetyBuffer}
+                        onChange={(e) => setSafetyBuffer(e.target.value)}
+                        className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink disabled:opacity-60"
+                      />
+                      {suggestedBuffer !== null && suggestedBuffer > 0 ? (
+                        Math.abs((Number(safetyBuffer) || 0) - suggestedBuffer) < 1 ? (
+                          <p className="text-[11px] text-muted leading-snug">
+                            Matches ~1 month of expenses
+                          </p>
+                        ) : canManageOrg ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSafetyBuffer(
+                                isZeroDecCurrency
+                                  ? String(Math.round(suggestedBuffer))
+                                  : String(suggestedBuffer),
+                              )
+                            }
+                            className="text-[11px] text-accent hover:underline text-left leading-snug py-1"
+                          >
+                            Use 1-mo expenses (~
+                            {formatMoney(suggestedBuffer, currency, { decimals: false })})
+                          </button>
+                        ) : null
+                      ) : (
+                        <p className="text-[11px] text-muted leading-snug">
+                          {suggestedBuffer === 0
+                            ? 'Import a CSV or add bills to estimate 1-mo expenses'
+                            : 'Suggested: ~1 month of expenses'}
+                        </p>
+                      )}
+                    </div>
+
+                    <label className="block space-y-1.5">
+                      <span className="text-muted">Max fair APR (%)</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        disabled={!canManageOrg}
+                        min={1}
+                        max={500}
+                        step="0.01"
+                        value={maxApr}
+                        onChange={(e) => setMaxApr(e.target.value)}
+                        className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink disabled:opacity-60"
+                      />
+                    </label>
                   </div>
+                </section>
+              )}
+
+              {settingsTab === 'account' && (
+                <div key="account" className="space-y-6 cp-tab-panel">
+                  <section className="space-y-4">
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-canvas border border-line">
+                      <div className="w-9 h-9 rounded-full bg-ink text-canvas flex items-center justify-center text-xs font-semibold shrink-0">
+                        {getInitials(fullName || user.full_name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-ink truncate" title={fullName || user.full_name}>
+                          {fullName || user.full_name}
+                        </div>
+                        <div className="text-muted truncate" title={user.email}>
+                          {user.email}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-subtle text-ink-2 capitalize text-[11px] font-medium shrink-0">
+                        {user.role}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-canvas border border-line text-[11px]">
+                      <div className="text-muted">
+                        Email status:{' '}
+                        <span className={user.email_verified ? 'text-good font-medium' : 'text-warning font-medium'}>
+                          {user.email_verified ? 'Verified' : 'Unverified'}
+                        </span>
+                      </div>
+                      {user.email_verified === false && (
+                        <button
+                          type="button"
+                          disabled={resendingVerify}
+                          onClick={async () => {
+                            setResendingVerify(true);
+                            try {
+                              const r = await api.resendVerification();
+                              if (r.already_verified) {
+                                onUserUpdated({ ...user, email_verified: true });
+                                toast.success('Email is already verified');
+                              } else {
+                                toast.success('Verification link sent to your email');
+                              }
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : 'Could not resend link');
+                            } finally {
+                              setResendingVerify(false);
+                            }
+                          }}
+                          className="pressable px-2.5 py-1 rounded-md border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                        >
+                          {resendingVerify ? 'Sending…' : 'Resend link'}
+                        </button>
+                      )}
+                    </div>
+
+                    <label className="block space-y-1.5">
+                      <span className="text-muted">Full name</span>
+                      <input
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                      />
+                    </label>
+                  </section>
+
+                  <section className="pt-5 border-t border-line space-y-3">
+                    <button
+                      type="button"
+                      aria-expanded={showPassword}
+                      onClick={() => {
+                        setShowPassword((v) => {
+                          if (v) {
+                            setCurrentPassword('');
+                            setNewPassword('');
+                            setConfirmPassword('');
+                          }
+                          return !v;
+                        });
+                      }}
+                      className="w-full flex items-center justify-between text-left py-2 text-ink hover:opacity-80 transition-opacity duration-150"
+                    >
+                      <span className="inline-flex items-center gap-2 text-[13px] font-semibold">
+                        <Lock className="w-4 h-4 text-muted" strokeWidth={1.6} />
+                        {user.has_password === false ? 'Set password' : 'Change password'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-muted transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${showPassword ? 'rotate-0' : '-rotate-90'}`}
+                        strokeWidth={1.6}
+                      />
+                    </button>
+
+                    <div className="cp-collapse" data-open={showPassword ? 'true' : 'false'}>
+                      <div className="cp-collapse-inner">
+                        <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
+                          {user.has_password !== false && (
+                            <div className="space-y-1.5">
+                              <label htmlFor="settings-current-password" className="block text-muted">
+                                Current password
+                              </label>
+                              <PasswordInput
+                                id="settings-current-password"
+                                autoComplete="current-password"
+                                value={currentPassword}
+                                onChange={(e) => setCurrentPassword(e.target.value)}
+                                className="bg-surface"
+                              />
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label htmlFor="settings-new-password" className="block text-muted">
+                                New password
+                              </label>
+                              <PasswordInput
+                                id="settings-new-password"
+                                minLength={8}
+                                autoComplete="new-password"
+                                placeholder="Min 8 characters"
+                                value={newPassword}
+                                onChange={(e) => setNewPassword(e.target.value)}
+                                className="bg-surface"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label htmlFor="settings-confirm-password" className="block text-muted">
+                                Confirm new password
+                              </label>
+                              <PasswordInput
+                                id="settings-confirm-password"
+                                minLength={8}
+                                autoComplete="new-password"
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                className="bg-surface"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
                 </div>
-              </div>
-            </section>
+              )}
             </form>
 
-            {/* Plan, AI Token Quota & Optional BYOK */}
-            <section
-              ref={planSectionRef}
-              tabIndex={-1}
-              className="pt-6 border-t border-line space-y-4 outline-none"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink">
-                  <CreditCard className="w-4 h-4 text-muted" strokeWidth={1.6} />
-                  Plan &amp; Billing
-                </h3>
-                <span className="px-2 py-0.5 rounded-md bg-subtle text-[11px] font-medium text-ink-2 capitalize">
-                  {org.has_byok_key
-                    ? `${billing?.plan_tier ?? org.plan_tier ?? 'free'} · Own key`
-                    : (billing?.plan_tier ?? org.plan_tier ?? 'free')}
-                </span>
-              </div>
+            {settingsTab === 'plan' && (
+              <section key="plan" className="space-y-4 outline-none cp-tab-panel">
+                {!canManageOrg && (
+                  <div className="p-3 rounded-lg bg-canvas border border-line text-[11px] text-muted">
+                    Read-only — only workspace owners or admins can change plans or custom AI keys.
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-2 text-[13px] font-semibold text-ink">
+                    <CreditCard className="w-4 h-4 text-muted" strokeWidth={1.6} />
+                    Plan &amp; Billing
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-md bg-subtle text-[11px] font-medium text-ink-2 capitalize">
+                    {org.has_byok_key
+                      ? `${billing?.plan_tier ?? org.plan_tier ?? 'free'} · Own key`
+                      : (billing?.plan_tier ?? org.plan_tier ?? 'free')}
+                  </span>
+                </div>
 
               <div className="p-4 rounded-xl bg-canvas border border-line space-y-3">
                 {(() => {
@@ -718,7 +823,10 @@ export function OrgSettingsModal({
                   const dailyPct =
                     dailyLimit > 0 ? Math.min(100, Math.round((dailyUsed / dailyLimit) * 100)) : 0;
                   const monthlyExhausted = tier === 'pro' && limit > 0 && used >= limit;
-                  const showTopupButton = !org.has_byok_key && monthlyExhausted;
+                  const showTopupButton = !org.has_byok_key && canManageOrg && monthlyExhausted;
+                  const subStatus = billing?.subscription_status ?? org.subscription_status;
+                  const hasBillingWarning =
+                    tier === 'pro' && Boolean(subStatus) && !['active', 'trialing'].includes(subStatus!);
                   const providerLabel =
                     (org.byok_provider && BYOK_PROVIDER_LABELS[org.byok_provider]) ||
                     org.byok_provider ||
@@ -727,34 +835,35 @@ export function OrgSettingsModal({
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-2.5">
                         <div className="space-y-0.5 min-w-0 flex-1">
-                          <div className="font-medium text-ink">
-                            {tier === 'pro' ? `Pro plan ($${proPrice}/mo)` : 'Free plan ($0/mo)'}
+                          <div className="flex items-center gap-2 font-medium text-ink">
+                            <span>{tier === 'pro' ? `Pro plan ($${proPrice}/mo)` : 'Free plan ($0/mo)'}</span>
+                            {hasBillingWarning && (
+                              <span className="px-1.5 py-0.5 rounded bg-critical/10 text-critical text-[10px] font-medium uppercase">
+                                {subStatus?.replace(/_/g, ' ')}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-muted leading-snug">
                             {org.has_byok_key
                               ? `Using your ${providerLabel} key (••••${org.byok_key_last4 ?? '****'})`
                               : tier === 'pro'
-                                ? monthlyExhausted
-                                  ? topupBal > 0
-                                    ? `Monthly limit reached — using ${topupBal.toLocaleString()} extra tokens`
-                                    : `Monthly limit reached — add a $${packPrice} (+${packMillions}) pack`
-                                  : `${remaining.toLocaleString()} tokens left this month`
+                                ? hasBillingWarning
+                                  ? 'Subscription payment issue — update billing to restore managed AI'
+                                  : monthlyExhausted
+                                    ? topupBal > 0
+                                      ? `Monthly limit reached — using ${topupBal.toLocaleString()} extra tokens`
+                                      : `Monthly limit reached — add a $${packPrice} (+${packMillions}) pack`
+                                    : `${remaining.toLocaleString()} tokens left this month`
                                 : topupBal > 0
                                   ? `${topupBal.toLocaleString()} top-up tokens left`
                                   : 'Forecasts, bills & basic Q&A'}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {tier === 'pro' && billing?.billing_provider !== 'stripe' ? (
-                            billingLoading ? (
-                              <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-muted font-medium">
-                                Checking…
-                              </span>
-                            ) : (
-                              <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-ink font-medium">
-                                Pro active
-                              </span>
-                            )
+                          {tier === 'pro' && billing && !billingError && billing.billing_provider !== 'stripe' ? (
+                            <span className="px-2.5 py-1.5 rounded-lg bg-subtle text-ink font-medium">
+                              Pro active
+                            </span>
                           ) : (
                             <button
                               type="button"
@@ -836,7 +945,7 @@ export function OrgSettingsModal({
                         {org.has_byok_key ? (
                           <div className="flex items-center justify-between gap-2 text-muted">
                             <span>Monthly limit</span>
-                            <span className="font-medium text-ink">Bypassed (your API key)</span>
+                            <span className="font-medium text-ink">Unlimited (your API key)</span>
                           </div>
                         ) : tier === 'pro' ? (
                           <>
@@ -874,19 +983,12 @@ export function OrgSettingsModal({
                             />
                           </>
                         ) : (
-                          <>
-                            <QuotaBar
-                              label="AI assistant"
-                              valueLabel={`0 / ${proMillions} tokens (Pro)`}
-                              pct={0}
-                            />
-                            <div className="flex items-center justify-between gap-2 text-muted">
-                              <span>With Pro (${proPrice}/mo)</span>
-                              <span className="font-medium text-ink tabular-nums">
-                                {proMillions} tokens/mo · {dailyLimit} chats/day
-                              </span>
-                            </div>
-                          </>
+                          <div className="flex items-center justify-between gap-2 text-muted">
+                            <span>Full AI assistant</span>
+                            <span className="font-medium text-ink">
+                              Pro ({proMillions} tokens/mo) or your own key
+                            </span>
+                          </div>
                         )}
                       </div>
                     </>
@@ -926,7 +1028,7 @@ export function OrgSettingsModal({
                           setLoadingModels(false);
                           setByokProvider(v as ByokProvider);
                           setFetchedModels([]);
-                          if (v !== org.byok_provider) setByokModel('');
+                          setByokModel(v === org.byok_provider ? (org.byok_model || '') : '');
                         }}
                         options={BYOK_PROVIDER_OPTIONS}
                         placeholder="Select provider"
@@ -958,6 +1060,8 @@ export function OrgSettingsModal({
                                 setFetchedModels(res.models);
                                 if (res.models.length === 0) {
                                   toast.info('No models returned — enter a model ID manually');
+                                } else {
+                                  toast.success(`Loaded ${res.models.length} models`);
                                 }
                               } catch (err) {
                                 if (reqId !== modelsReqSeqRef.current) return;
@@ -983,7 +1087,13 @@ export function OrgSettingsModal({
                           }
                           onChange={(v) => setByokModel(v === '__custom__' ? '' : v)}
                           options={[
-                            { value: '__custom__', label: 'Use provider default' },
+                            {
+                              value: '__custom__',
+                              label:
+                                byokModel && !fetchedModels.some((m) => m.id === byokModel)
+                                  ? `Custom: ${byokModel}`
+                                  : 'Use provider default',
+                            },
                             ...fetchedModels.map((m) => ({
                               value: m.id,
                               label: m.label === m.id ? m.id : `${m.label} (${m.id})`,
@@ -1008,7 +1118,7 @@ export function OrgSettingsModal({
                           }
                         }}
                         placeholder="Provider default"
-                        className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-ink disabled:opacity-60"
+                        className="cp-input w-full px-3 py-2 rounded-lg bg-surface text-ink disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -1084,22 +1194,25 @@ export function OrgSettingsModal({
                 </div>
               </div>
             </section>
+            )}
           </div>
 
-          {/* Clean Footer */}
-          <div className="px-4 sm:px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">
-            <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
-              Cancel
-            </Dialog.Close>
-            <button
-              type="submit"
-              form="settings-form"
-              disabled={saving}
-              className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
-            >
-              {saving ? 'Saving…' : 'Save changes'}
-            </button>
-          </div>
+          {/* Clean Footer (only shown for tabs or edits with pending changes) */}
+          {(settingsTab !== 'plan' || hasUnsavedChanges) && (
+            <div className="px-4 sm:px-6 py-3.5 border-t border-line bg-surface flex items-center justify-end gap-2 text-xs shrink-0">
+              <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
+                Cancel
+              </Dialog.Close>
+              <button
+                type="submit"
+                form="settings-form"
+                disabled={saving || !hasUnsavedChanges}
+                className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+              >
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

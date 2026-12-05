@@ -1,9 +1,10 @@
 'use client';
 
 import * as Popover from '@radix-ui/react-popover';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toLocalIsoDate } from '@/lib/format';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTHS = [
@@ -24,14 +25,9 @@ const MONTHS = [
 function parseIso(iso: string): Date | null {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
   const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function toIso(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
 }
 
 function formatDisplay(iso: string): string {
@@ -41,27 +37,33 @@ function formatDisplay(iso: string): string {
 }
 
 interface DateFieldProps {
+  id?: string;
   value: string;
   onChange: (iso: string) => void;
   placeholder?: string;
   allowClear?: boolean;
+  disabled?: boolean;
   className?: string;
   align?: 'start' | 'end';
   ariaLabel?: string;
 }
 
 export function DateField({
+  id,
   value,
   onChange,
   placeholder = 'Pick a date',
   allowClear = false,
+  disabled = false,
   className,
   align = 'start',
   ariaLabel,
 }: DateFieldProps) {
   const [open, setOpen] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
   const selected = useMemo(() => parseIso(value), [value]);
-  const todayIso = useMemo(() => toIso(new Date()), []);
+  const todayIso = toLocalIsoDate();
+  const displayStr = formatDisplay(value);
 
   const initial = selected ?? new Date();
   const [viewYear, setViewYear] = useState(initial.getFullYear());
@@ -90,39 +92,59 @@ export function DateField({
 
     for (let i = firstDay - 1; i >= 0; i--) {
       const d = new Date(viewYear, viewMonth - 1, prevMonthDays - i);
-      out.push({ iso: toIso(d), day: d.getDate(), inMonth: false });
+      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false });
     }
     for (let day = 1; day <= daysInMonth; day++) {
       const d = new Date(viewYear, viewMonth, day);
-      out.push({ iso: toIso(d), day, inMonth: true });
+      out.push({ iso: toLocalIsoDate(d), day, inMonth: true });
     }
     while (out.length < 42) {
       const nextDay = out.length - (firstDay + daysInMonth) + 1;
       const d = new Date(viewYear, viewMonth + 1, nextDay);
-      out.push({ iso: toIso(d), day: d.getDate(), inMonth: false });
+      out.push({ iso: toLocalIsoDate(d), day: d.getDate(), inMonth: false });
     }
     return out;
   }, [viewYear, viewMonth]);
+
+  function handleDayKeyDown(e: React.KeyboardEvent, idx: number) {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = idx + 1;
+    else if (e.key === 'ArrowLeft') nextIdx = idx - 1;
+    else if (e.key === 'ArrowDown') nextIdx = idx + 7;
+    else if (e.key === 'ArrowUp') nextIdx = idx - 7;
+    else if (e.key === 'Home') nextIdx = idx - (idx % 7);
+    else if (e.key === 'End') nextIdx = idx + (6 - (idx % 7));
+    if (nextIdx === null || nextIdx < 0 || nextIdx >= cells.length) return;
+    e.preventDefault();
+    const btns = gridRef.current?.querySelectorAll<HTMLButtonElement>('button[data-day-idx]');
+    btns?.[nextIdx]?.focus();
+  }
 
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Popover.Trigger asChild>
         <button
+          id={id}
           type="button"
+          disabled={disabled}
+          aria-expanded={open}
+          aria-haspopup="dialog"
           aria-label={ariaLabel}
           className={cn(
-            'pressable inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-line bg-canvas text-xs text-ink hover:border-ink/30',
+            'cp-input pressable inline-flex items-center justify-between gap-2 min-h-[38px] px-3 py-2 rounded-lg bg-canvas text-xs text-ink disabled:opacity-50',
             className,
           )}
         >
-          <span className={cn('truncate tabular', !value && 'text-muted')}>
-            {value ? formatDisplay(value) : placeholder}
+          <span className={cn('truncate tabular', !displayStr && 'text-muted')}>
+            {displayStr || placeholder}
           </span>
           <Calendar className="w-3.5 h-3.5 text-muted shrink-0" strokeWidth={1.5} />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
+          role="dialog"
+          aria-label="Choose date"
           align={align}
           sideOffset={6}
           collisionPadding={8}
@@ -130,7 +152,7 @@ export function DateField({
         >
           {/* Month Header */}
           <div className="flex items-center justify-between mb-2.5 px-1">
-            <span className="font-medium text-ink">
+            <span aria-live="polite" className="font-medium text-ink">
               {MONTHS[viewMonth]} {viewYear}
             </span>
             <div className="flex items-center gap-1">
@@ -163,27 +185,30 @@ export function DateField({
           </div>
 
           {/* Days Grid */}
-          <div className="grid grid-cols-7 gap-0.5 text-center">
-            {cells.map((c) => {
+          <div ref={gridRef} className="grid grid-cols-7 gap-0.5 text-center">
+            {cells.map((c, idx) => {
               const isSelected = c.iso === value;
               const isToday = c.iso === todayIso;
               return (
                 <button
                   key={c.iso}
                   type="button"
+                  data-day-idx={idx}
+                  aria-label={formatDisplay(c.iso)}
                   aria-pressed={isSelected}
                   aria-current={isToday ? 'date' : undefined}
+                  onKeyDown={(e) => handleDayKeyDown(e, idx)}
                   onClick={() => {
                     onChange(c.iso);
                     setOpen(false);
                   }}
                   className={cn(
-                    'h-8 rounded-lg tabular transition-[colors,transform] duration-150 active:scale-95',
+                    'h-8 rounded-lg tabular transition-colors duration-150 active:scale-95',
                     isSelected
                       ? 'bg-ink text-canvas font-medium'
                       : c.inMonth
                         ? 'text-ink hover:bg-subtle'
-                        : 'text-muted/75 hover:bg-subtle',
+                        : 'text-muted hover:bg-subtle',
                     isToday && !isSelected && 'ring-1 ring-inset ring-line font-medium',
                   )}
                 >

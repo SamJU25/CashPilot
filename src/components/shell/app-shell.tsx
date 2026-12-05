@@ -2,8 +2,8 @@
 
 import * as Popover from '@radix-ui/react-popover';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, CreditCard, LogOut, Percent, Settings, Shield, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, CreditCard, LogOut, Percent, Settings, Shield, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   api,
@@ -19,6 +19,7 @@ import {
 import { cn } from '@/lib/utils';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { getInitials } from '@/lib/format';
+import { useTabIndicator } from '@/lib/use-tab-indicator';
 import { LoanAprModal } from '@/components/modals/loan-apr-modal';
 import { OrgSettingsModal } from '@/components/modals/org-settings-modal';
 import { StatementImportModal } from '@/components/modals/statement-import-modal';
@@ -43,15 +44,28 @@ interface AppShellProps {
   onUserUpdated: (user: User) => void;
 }
 
+function readTabFromUrl(): { tab: WorkspaceTab; sub: 'ap' | 'ar' } {
+  if (typeof window === 'undefined') return { tab: 'cash', sub: 'ap' };
+  const sp = new URLSearchParams(window.location.search);
+  const rawTab = sp.get('tab');
+  const rawSub = sp.get('sub');
+  const tab: WorkspaceTab =
+    rawTab === 'transactions' || rawTab === 'bills' || rawTab === 'accounts' ? rawTab : 'cash';
+  const sub: 'ap' | 'ar' = rawSub === 'ar' ? 'ar' : 'ap';
+  return { tab, sub };
+}
+
 export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps) {
-  const [tab, setTab] = useState<WorkspaceTab>('cash');
-  const [billsSub, setBillsSub] = useState<'ap' | 'ar'>('ap');
+  const [tab, setTab] = useState<WorkspaceTab>(() => readTabFromUrl().tab);
+  const [billsSub, setBillsSub] = useState<'ap' | 'ar'>(() => readTabFromUrl().sub);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocus, setSettingsFocus] = useState<'general' | 'plan'>('general');
   const [aprOpen, setAprOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importAccountId, setImportAccountId] = useState<string | undefined>(undefined);
+  const [importInitialFile, setImportInitialFile] = useState<File | null>(null);
+  const [draggingOnboarding, setDraggingOnboarding] = useState(false);
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
 
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
@@ -63,10 +77,13 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   const [loadingSample, setLoadingSample] = useState(false);
   const [confirmClearSample, setConfirmClearSample] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [verifyBannerDismissed, setVerifyBannerDismissed] = useState(false);
-  const [resendingVerify, setResendingVerify] = useState(false);
 
   const { org, user } = session;
+  const canManageOrg = user.role === 'owner' || user.role === 'admin';
+  const onOrgUpdatedRef = useRef(onOrgUpdated);
+  onOrgUpdatedRef.current = onOrgUpdated;
+  const topupBalanceRef = useRef(org.topup_token_balance ?? 0);
+  topupBalanceRef.current = org.topup_token_balance ?? 0;
 
   const refreshAll = useCallback(async () => {
     try {
@@ -123,7 +140,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
 
     let cancelled = false;
     const isTopup = billingResult === 'topup_success';
-    const initialTopup = org.topup_token_balance ?? 0;
+    const initialTopup = topupBalanceRef.current;
     const confirmedMsg = isTopup
       ? 'Extra AI tokens added to your workspace'
       : 'Pro subscription activated';
@@ -140,7 +157,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       try {
         const fresh = await api.me();
         if (cancelled) return;
-        onOrgUpdated(fresh.org);
+        onOrgUpdatedRef.current(fresh.org);
         const confirmed = isTopup
           ? (fresh.org.topup_token_balance ?? 0) > initialTopup
           : fresh.org.plan_tier === 'pro';
@@ -164,7 +181,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [onOrgUpdated, org.topup_token_balance]);
+  }, []);
 
   async function handleLogout() {
     try {
@@ -177,10 +194,36 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
     window.location.href = '/';
   }
 
-  function navigateToTab(nextTab: WorkspaceTab, sub?: 'ap' | 'ar') {
-    if (sub) setBillsSub(sub);
-    setTab(nextTab);
-  }
+  const navigateToTab = useCallback(
+    (nextTab: WorkspaceTab, sub?: 'ap' | 'ar', pushHistory = true) => {
+      const nextSub = sub ?? billsSub;
+      if (sub) setBillsSub(sub);
+      setTab(nextTab);
+      if (typeof window === 'undefined') return;
+      const url = new URL(window.location.href);
+      if (nextTab === 'cash') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', nextTab);
+      if (nextTab === 'bills' && nextSub === 'ar') url.searchParams.set('sub', 'ar');
+      else url.searchParams.delete('sub');
+      const nextHref = `${url.pathname}${url.search}${url.hash}`;
+      const currHref = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextHref !== currHref) {
+        if (pushHistory) window.history.pushState({}, '', nextHref);
+        else window.history.replaceState({}, '', nextHref);
+      }
+    },
+    [billsSub],
+  );
+
+  useEffect(() => {
+    function onPopState() {
+      const next = readTabFromUrl();
+      setTab(next.tab);
+      setBillsSub(next.sub);
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   async function syncOrgFromSession() {
     try {
@@ -214,7 +257,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       await api.clearSampleData(org.id);
       toast.success('Sample data cleared');
       setConfirmClearSample(false);
-      setTab('cash');
+      navigateToTab('cash', undefined, false);
       await Promise.all([refreshAll(), syncOrgFromSession()]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not clear sample data');
@@ -224,6 +267,16 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
   }
 
   const reviewCount = imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null).length;
+  const desktopNavIndicator = useTabIndicator<HTMLElement>({
+    activeKey: tab,
+    radius: 8,
+    layoutKey: reviewCount,
+  });
+  const mobileNavIndicator = useTabIndicator<HTMLDivElement>({
+    activeKey: tab,
+    radius: 8,
+    layoutKey: reviewCount,
+  });
   const hasSampleData = imports.some((b) => b.filename === 'sample_business_statement.csv');
   const planLabel = org.has_byok_key
     ? 'Own key'
@@ -241,7 +294,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           {/* Left: Brand */}
           <button
             type="button"
-            onClick={() => setTab('cash')}
+            onClick={() => navigateToTab('cash')}
             className="pressable flex items-center gap-2 sm:gap-2.5 py-2 -my-1 shrink-0"
           >
             <BrandMark />
@@ -250,23 +303,35 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
 
           {/* Center: Desktop Navigation */}
           <nav
+            ref={desktopNavIndicator.containerRef}
             role="tablist"
             aria-label="Workspace views"
-            className="hidden md:flex items-center gap-1"
+            className="hidden md:flex items-center gap-1 relative"
           >
+            {desktopNavIndicator.clipPath && (
+              <div
+                aria-hidden="true"
+                data-ready={desktopNavIndicator.ready ? 'true' : 'false'}
+                className="pointer-events-none absolute inset-0 bg-subtle cp-tab-indicator"
+                style={{ clipPath: desktopNavIndicator.clipPath }}
+              />
+            )}
             {TABS.map((t) => {
               const active = tab === t.id;
               return (
                 <button
                   key={t.id}
+                  ref={desktopNavIndicator.registerTab(t.id)}
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => navigateToTab(t.id)}
                   className={cn(
-                    'pressable px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors',
+                    'pressable relative z-10 px-3.5 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-150',
                     active
-                      ? 'bg-subtle text-ink'
+                      ? desktopNavIndicator.clipPath
+                        ? 'text-ink'
+                        : 'bg-subtle text-ink'
                       : 'text-muted hover:text-ink hover:bg-subtle/60',
                   )}
                 >
@@ -281,19 +346,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
             })}
           </nav>
 
-          {/* Right: Plan Pill & Company Account Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsFocus('plan');
-                setSettingsOpen(true);
-              }}
-              aria-label={`Plan: ${planLabel}. Open billing settings`}
-              className="pressable inline-flex items-center px-2.5 py-2 rounded-lg bg-subtle text-[11px] font-medium text-ink hover:bg-ink/10 shrink-0"
-            >
-              {planLabel}
-            </button>
+          {/* Right: Company Account Menu */}
+          <div className="flex items-center shrink-0">
             <Popover.Root open={orgMenuOpen} onOpenChange={setOrgMenuOpen}>
               <Popover.Trigger asChild>
                 <button
@@ -321,12 +375,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       {getInitials(user.full_name)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="font-medium text-ink truncate">{user.full_name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-subtle text-[11px] font-medium text-ink shrink-0">
-                          {planLabel}
-                        </span>
-                      </div>
+                      <div className="font-medium text-ink truncate">{user.full_name}</div>
                       <div className="text-[11px] text-muted truncate">{user.email}</div>
                     </div>
                   </div>
@@ -402,125 +451,116 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
         <nav
           role="tablist"
           aria-label="Mobile workspace views"
-          className="flex md:hidden items-center justify-between sm:justify-start gap-1 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-1.5 overflow-x-auto overflow-y-hidden no-scrollbar"
+          className="flex md:hidden items-center pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-1.5 overflow-x-auto overflow-y-hidden no-scrollbar"
         >
-          {TABS.map((t) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  'pressable min-h-[38px] px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
-                  active ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
-                )}
-              >
-                {t.mobileLabel ? (
-                  <>
-                    <span className="sm:hidden">{t.mobileLabel}</span>
-                    <span className="hidden sm:inline">{t.label}</span>
-                  </>
-                ) : (
-                  t.label
-                )}
-                {t.id === 'accounts' && reviewCount > 0 && (
-                  <span className="px-1.5 rounded-full bg-warning/15 text-warning text-[11px] tabular">
-                    {reviewCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          <div
+            ref={mobileNavIndicator.containerRef}
+            className="relative flex items-center justify-between sm:justify-start gap-1 w-full min-w-max"
+          >
+            {mobileNavIndicator.clipPath && (
+              <div
+                aria-hidden="true"
+                data-ready={mobileNavIndicator.ready ? 'true' : 'false'}
+                className="pointer-events-none absolute inset-0 bg-subtle cp-tab-indicator"
+                style={{ clipPath: mobileNavIndicator.clipPath }}
+              />
+            )}
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  ref={mobileNavIndicator.registerTab(t.id)}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => navigateToTab(t.id)}
+                  className={cn(
+                    'pressable relative z-10 min-h-[38px] px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-150',
+                    active
+                      ? mobileNavIndicator.clipPath
+                        ? 'text-ink'
+                        : 'bg-subtle text-ink'
+                      : 'text-muted hover:text-ink',
+                  )}
+                >
+                  {t.mobileLabel ? (
+                    <>
+                      <span className="sm:hidden">{t.mobileLabel}</span>
+                      <span className="hidden sm:inline">{t.label}</span>
+                    </>
+                  ) : (
+                    t.label
+                  )}
+                  {t.id === 'accounts' && reviewCount > 0 && (
+                    <span className="px-1.5 rounded-full bg-warning/15 text-warning text-[11px] tabular">
+                      {reviewCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </nav>
       </header>
 
       {/* Main Content */}
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 min-w-0">
-          <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-5 sm:py-6 pb-[max(7rem,calc(6rem+env(safe-area-inset-bottom)))] space-y-6">
-            <div className="cp-collapse" data-open={user.email_verified === false && !verifyBannerDismissed ? 'true' : 'false'}>
-              <div className="cp-collapse-inner">
-                <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <span className="text-ink-2 min-w-0">
-                    Confirm your email (<span className="font-medium text-ink break-all">{user.email}</span>) so password resets work cleanly.
-                  </span>
-                  <div className="inline-flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      disabled={resendingVerify}
-                      onClick={async () => {
-                        setResendingVerify(true);
-                        try {
-                          const r = await api.resendVerification();
-                          toast.success(
-                            r.already_verified
-                              ? 'Email is already verified'
-                              : 'Verification link sent to your email',
-                          );
-                        } catch (err) {
-                          toast.error(err instanceof Error ? err.message : 'Could not resend link');
-                        } finally {
-                          setResendingVerify(false);
-                        }
-                      }}
-                      className="pressable px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
-                    >
-                      {resendingVerify ? 'Sending…' : 'Resend link'}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Dismiss verification reminder"
-                      onClick={() => setVerifyBannerDismissed(true)}
-                      className="pressable p-2 -mr-1 rounded-lg text-muted hover:text-ink"
-                    >
-                      <X className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-5 sm:py-6 pb-[max(8rem,calc(6.5rem+env(safe-area-inset-bottom)))] space-y-6">
             {hasSampleData && (
-              <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="px-4 py-2.5 rounded-xl bg-subtle/60 border border-ink/15 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-ink-2">
                   Viewing <span className="font-medium text-ink">sample business data</span>. Clear it anytime to start with your own statements.
                 </span>
-                {confirmClearSample ? (
-                  <div className="inline-flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={loadingSample}
-                      onClick={() => void handleClearSample()}
-                      className="pressable px-3 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
-                    >
-                      {loadingSample ? 'Clearing…' : 'Confirm clear'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={loadingSample}
-                      onClick={() => setConfirmClearSample(false)}
-                      className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-canvas text-muted hover:text-ink"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={loadingSample}
-                    onClick={() => setConfirmClearSample(true)}
-                    className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40 shrink-0"
-                  >
-                    Clear sample data
-                  </button>
+                {canManageOrg && (
+                  confirmClearSample ? (
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={loadingSample}
+                        onClick={() => void handleClearSample()}
+                        className="pressable px-3 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                      >
+                        {loadingSample ? 'Clearing…' : 'Confirm clear'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingSample}
+                        onClick={() => setConfirmClearSample(false)}
+                        className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-canvas text-muted hover:text-ink"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImportInitialFile(null);
+                          setImportOpen(true);
+                        }}
+                        className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+                      >
+                        Import statement
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loadingSample}
+                        onClick={() => setConfirmClearSample(true)}
+                        className="pressable px-3 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                      >
+                        Clear sample data
+                      </button>
+                    </div>
+                  )
                 )}
               </div>
             )}
 
             {/* Day-1 Guided Setup when 0 accounts exist */}
-            {loadingData && accounts.length === 0 && tab === 'cash' ? (
+            {loadingData && accounts.length === 0 ? (
               <div className="space-y-6">
                 <div className="cp-skeleton h-12 rounded-xl bg-surface border border-line" />
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -536,6 +576,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 <button
                   type="button"
                   onClick={() => {
+                    setLoadError(null);
                     setLoadingData(true);
                     void refreshAll();
                   }}
@@ -545,7 +586,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 </button>
               </div>
             ) : !loadingData && accounts.length === 0 && tab === 'cash' ? (
-              <section className="max-w-xl mx-auto py-8 space-y-6">
+              <section key="onboarding" className="max-w-xl mx-auto py-8 space-y-6 cp-step-in">
                 <div className="space-y-2">
                   <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
                     Set up {org.name} in two minutes
@@ -565,12 +606,41 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     </div>
                     <button
                       type="button"
-                      onClick={() => setImportOpen(true)}
-                      className="pressable w-full py-8 px-4 rounded-lg border border-dashed border-line bg-canvas text-center hover:border-ink/30 space-y-1.5"
+                      onClick={() => {
+                        setImportInitialFile(null);
+                        setImportOpen(true);
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDraggingOnboarding(true);
+                      }}
+                      onDragLeave={(e) => {
+                        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                        setDraggingOnboarding(false);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDraggingOnboarding(false);
+                        const dropped = e.dataTransfer.files?.[0] ?? null;
+                        if (!dropped) return;
+                        const lowerName = dropped.name.toLowerCase();
+                        if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.txt') && !lowerName.endsWith('.pdf')) {
+                          toast.error('Please drop a CSV, TXT, or PDF statement');
+                          return;
+                        }
+                        setImportInitialFile(dropped);
+                        setImportOpen(true);
+                      }}
+                      className={cn(
+                        'pressable w-full py-8 px-4 rounded-lg border border-dashed text-center space-y-1.5 transition-colors',
+                        draggingOnboarding
+                          ? 'border-ink bg-subtle/60'
+                          : 'border-line bg-canvas hover:border-ink/30',
+                      )}
                     >
                       <Upload className="w-4 h-4 mx-auto text-muted" strokeWidth={1.5} />
                       <div className="text-sm font-medium text-ink">
-                        Drop a bank statement here, or browse
+                        {draggingOnboarding ? 'Drop statement to import' : 'Drop a bank statement here, or browse'}
                       </div>
                       <div className="text-xs text-muted">
                         Check rows and balances before saving
@@ -594,71 +664,95 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     </div>
                     <button
                       type="button"
-                      onClick={() => setTab('bills')}
+                      onClick={() => navigateToTab('bills')}
                       className="pressable px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
                     >
                       Add bills
                     </button>
                   </div>
 
-                  <div className="p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle/40">
-                    <div>
-                      <div className="font-medium text-ink">
-                        Want to explore first?
+                  {canManageOrg && (
+                    <div className="p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle/40">
+                      <div>
+                        <div className="font-medium text-ink">
+                          Want to explore first?
+                        </div>
+                        <div className="text-muted mt-0.5">
+                          Load realistic sample accounts, bills, and overdue invoices in {org.base_currency}
+                        </div>
                       </div>
-                      <div className="text-muted mt-0.5">
-                        Load realistic sample accounts, bills, and overdue invoices in {org.base_currency}
-                      </div>
+                      <button
+                        type="button"
+                        disabled={loadingSample}
+                        onClick={() => void handleLoadSample()}
+                        className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                      >
+                        {loadingSample ? 'Loading…' : 'Load sample business'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      disabled={loadingSample}
-                      onClick={() => void handleLoadSample()}
-                      className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
-                    >
-                      {loadingSample ? 'Loading…' : 'Load sample business'}
-                    </button>
-                  </div>
+                  )}
                 </div>
               </section>
             ) : tab === 'cash' ? (
-              <CashFlowView
-                orgId={org.id}
-                currency={org.base_currency}
-                accounts={accounts}
-                refreshKey={refreshKey}
-                onNavigateTab={setTab}
-                onNavigateBills={(sub) => navigateToTab('bills', sub)}
-              />
+              <div key="cash" className="cp-step-in">
+                <CashFlowView
+                  orgId={org.id}
+                  currency={org.base_currency}
+                  accounts={accounts}
+                  refreshKey={refreshKey}
+                  canManageOrg={canManageOrg}
+                  onOrgUpdated={(nextOrg) => {
+                    onOrgUpdated(nextOrg);
+                    setRefreshKey((k) => k + 1);
+                  }}
+                  onNavigateTab={(t) => navigateToTab(t)}
+                  onNavigateBills={(sub) => navigateToTab('bills', sub)}
+                />
+              </div>
             ) : tab === 'transactions' ? (
-              <TransactionsView
-                orgId={org.id}
-                currency={org.base_currency}
-                accounts={accounts}
-                refreshKey={refreshKey}
-              />
+              <div key="transactions" className="cp-step-in">
+                <TransactionsView
+                  orgId={org.id}
+                  currency={org.base_currency}
+                  accounts={accounts}
+                  refreshKey={refreshKey}
+                  canManageOrg={canManageOrg}
+                  onOpenImport={() => {
+                    setImportInitialFile(null);
+                    setImportOpen(true);
+                  }}
+                />
+              </div>
             ) : tab === 'bills' ? (
-              <BillsArView
-                orgId={org.id}
-                currency={org.base_currency}
-                timezone={org.timezone}
-                bills={bills}
-                invoices={invoices}
-                initialSub={billsSub}
-                onRefresh={() => refreshAll()}
-              />
+              <div key="bills" className="cp-step-in">
+                <BillsArView
+                  orgId={org.id}
+                  currency={org.base_currency}
+                  timezone={org.timezone}
+                  bills={bills}
+                  invoices={invoices}
+                  initialSub={billsSub}
+                  canManageOrg={canManageOrg}
+                  onSubChange={(sub) => navigateToTab('bills', sub, false)}
+                  onRefresh={() => refreshAll()}
+                />
+              </div>
             ) : (
-              <AccountsView
-                orgId={org.id}
-                currency={org.base_currency}
-                accounts={accounts}
-                imports={imports}
-                onOpenImport={(accId) => {
-                  setImportAccountId(accId);
-                  setImportOpen(true);
-                }}
-                onRefresh={() => refreshAll()}
-              />
+              <div key="accounts" className="cp-step-in">
+                <AccountsView
+                  orgId={org.id}
+                  currency={org.base_currency}
+                  accounts={accounts}
+                  imports={imports}
+                  canManageOrg={canManageOrg}
+                  onOpenImport={(accId) => {
+                    setImportInitialFile(null);
+                    setImportAccountId(accId);
+                    setImportOpen(true);
+                  }}
+                  onRefresh={() => refreshAll()}
+                />
+              </div>
             )}
           </div>
         </main>
@@ -671,7 +765,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           orgName={org.name}
           planLabel={planLabel}
           currency={org.base_currency}
-          onNavigateTab={setTab}
+          canManageOrg={canManageOrg}
+          onNavigateTab={(t) => navigateToTab(t)}
           onOpenApr={() => setAprOpen(true)}
           onOpenPlan={() => {
             setSettingsFocus('plan');
@@ -685,12 +780,16 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
         open={importOpen}
         onOpenChange={(nextOpen) => {
           setImportOpen(nextOpen);
-          if (!nextOpen) setImportAccountId(undefined);
+          if (!nextOpen) {
+            setImportAccountId(undefined);
+            setImportInitialFile(null);
+          }
         }}
         orgId={org.id}
         currency={org.base_currency}
         accounts={accounts}
         defaultAccountId={importAccountId}
+        initialFile={importInitialFile}
         onImported={() => void refreshAll()}
       />
 

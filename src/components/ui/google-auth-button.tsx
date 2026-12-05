@@ -4,13 +4,16 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { detectBrowserTimezone } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 interface GoogleAuthButtonProps {
   currency?: string;
+  mode?: 'signin' | 'signup';
 }
 
-export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAuthButtonProps) {
   const [status, setStatus] = useState<'loading' | 'enabled' | 'disabled' | 'error'>('loading');
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -27,11 +30,38 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
     };
   }, []);
 
-  function handleClick() {
-    if (status === 'disabled') {
-      toast.info('Google sign-in is not enabled right now. Please sign in with email.');
+  async function handleClick() {
+    if (redirecting || status === 'loading') return;
+
+    let current = status;
+    if (current === 'error') {
+      setRedirecting(true);
+      try {
+        const res = await api.authProviders();
+        current = res.google ? 'enabled' : 'disabled';
+        setStatus(current);
+      } catch {
+        setRedirecting(false);
+        toast.error(
+          mode === 'signup'
+            ? 'Google sign-up is unavailable right now. Please create an account with email.'
+            : 'Google sign-in is unavailable right now. Please sign in with email.',
+        );
+        return;
+      }
+      setRedirecting(false);
+    }
+
+    if (current === 'disabled') {
+      toast.info(
+        mode === 'signup'
+          ? 'Google sign-up is not enabled right now. Please create an account with email.'
+          : 'Google sign-in is not enabled right now. Please sign in with email.',
+      );
       return;
     }
+
+    setRedirecting(true);
     const qs = new URLSearchParams({
       next: '/',
       currency,
@@ -43,8 +73,13 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
   return (
     <button
       type="button"
-      onClick={handleClick}
-      className="pressable w-full min-h-[42px] py-2.5 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 inline-flex items-center justify-center gap-2.5"
+      disabled={status === 'loading' || redirecting}
+      aria-busy={status === 'loading' || redirecting}
+      onClick={() => void handleClick()}
+      className={cn(
+        'pressable cp-input w-full min-h-[42px] py-2.5 px-3 rounded-lg border bg-canvas text-ink font-medium inline-flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:pointer-events-none',
+        status === 'disabled' && 'opacity-70',
+      )}
     >
       <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -64,7 +99,7 @@ export function GoogleAuthButton({ currency = 'USD' }: GoogleAuthButtonProps) {
           d="M12 4.75c1.79 0 3.4.62 4.66 1.82l3.49-3.49C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.8 1.01 6.85l4.01 3.14C6 6.94 8.75 4.75 12 4.75Z"
         />
       </svg>
-      <span>Continue with Google</span>
+      <span>{redirecting ? 'Connecting to Google…' : 'Continue with Google'}</span>
     </button>
   );
 }

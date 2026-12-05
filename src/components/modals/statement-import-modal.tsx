@@ -16,6 +16,7 @@ interface StatementImportModalProps {
   currency: string;
   accounts: BankAccount[];
   defaultAccountId?: string;
+  initialFile?: File | null;
   onImported: () => void;
 }
 
@@ -26,15 +27,19 @@ export function StatementImportModal({
   currency,
   accounts,
   defaultAccountId,
+  initialFile,
   onImported,
 }: StatementImportModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const newAccNameRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('');
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [newAccName, setNewAccName] = useState('');
   const [newAccMask, setNewAccMask] = useState('');
+  const [newAccBalance, setNewAccBalance] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -46,12 +51,14 @@ export function StatementImportModal({
     if (!justOpened) return;
 
     setFile(null);
+    setPendingFile(initialFile ?? null);
     setPreview(null);
     setBusy(false);
     setDragging(false);
     setEphemeralAccountId(null);
     setNewAccName('');
     setNewAccMask('');
+    setNewAccBalance('');
     if (accounts.length > 0) {
       const preferred =
         defaultAccountId && accounts.some((a) => a.id === defaultAccountId)
@@ -63,12 +70,20 @@ export function StatementImportModal({
       setSelectedAccountId('');
       setCreatingAccount(true);
     }
-  }, [open, accounts, defaultAccountId]);
+  }, [open, accounts, defaultAccountId, initialFile]);
 
-  async function cleanupEphemeralAccount(accId: string | null) {
+  useEffect(() => {
+    if (!open || !pendingFile || creatingAccount || !selectedAccountId || preview || busy) return;
+    const nextFile = pendingFile;
+    setPendingFile(null);
+    void handleFileSelect(nextFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pendingFile, creatingAccount, selectedAccountId, preview, busy]);
+
+  async function cleanupEphemeralAccount(accId: string | null, preserveCreateMode = false) {
     if (!accId) return;
     setEphemeralAccountId(null);
-    if (accounts.length === 0) {
+    if (accounts.length === 0 || preserveCreateMode) {
       setSelectedAccountId('');
       setCreatingAccount(true);
     } else {
@@ -86,8 +101,11 @@ export function StatementImportModal({
 
   function handleDialogChange(nextOpen: boolean) {
     if (!nextOpen && busy) return;
-    if (!nextOpen && ephemeralAccountId) {
-      void cleanupEphemeralAccount(ephemeralAccountId);
+    if (!nextOpen) {
+      setPendingFile(null);
+      if (ephemeralAccountId) {
+        void cleanupEphemeralAccount(ephemeralAccountId);
+      }
     }
     onOpenChange(nextOpen);
   }
@@ -97,11 +115,14 @@ export function StatementImportModal({
       return { accId: selectedAccountId, createdNow: false };
     }
     if (!newAccName.trim()) {
+      newAccNameRef.current?.focus();
       throw new Error('Enter a bank account name first');
     }
+    const balVal = Number(newAccBalance);
     const acc = await api.createAccount(orgId, {
       name: newAccName.trim(),
       account_mask: newAccMask.trim() || undefined,
+      ...(newAccBalance.trim() && Number.isFinite(balVal) ? { current_balance: String(balVal) } : {}),
     });
     setSelectedAccountId(acc.id);
     setCreatingAccount(false);
@@ -117,17 +138,26 @@ export function StatementImportModal({
       if (fileRef.current) fileRef.current.value = '';
       return;
     }
+    if (creatingAccount && !newAccName.trim()) {
+      setPendingFile(picked);
+      newAccNameRef.current?.focus();
+      toast.info(`Selected ${picked.name} — enter a bank account name to preview`);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     setBusy(true);
     let createdAccId: string | null = null;
+    const wasCreating = creatingAccount;
     try {
       const { accId, createdNow } = await ensureAccountId();
       if (createdNow) createdAccId = accId;
       const prev = await api.previewImport(orgId, accId, picked);
       setFile(picked);
+      setPendingFile(null);
       setPreview(prev);
     } catch (err) {
       if (createdAccId) {
-        await cleanupEphemeralAccount(createdAccId);
+        await cleanupEphemeralAccount(createdAccId, wasCreating);
       }
       toast.error(err instanceof Error ? err.message : 'Could not parse statement');
     } finally {
@@ -147,8 +177,11 @@ export function StatementImportModal({
       if (res.paired_transfers > 0) notes.push(`${pluralize(res.paired_transfers, 'internal transfer')} paired`);
       if (res.suggested_bills > 0) notes.push(`${pluralize(res.suggested_bills, 'recurring bill')} suggested`);
       toast.success(notes.join(' · '));
-      if (res.warnings.length > 0) {
-        toast.warning(res.warnings[0]);
+      for (const warn of res.warnings.slice(0, 3)) {
+        toast.warning(warn);
+      }
+      if (res.warnings.length > 3) {
+        toast.warning(`+${res.warnings.length - 3} more import warnings`);
       }
       onImported();
       onOpenChange(false);
@@ -163,7 +196,7 @@ export function StatementImportModal({
     <Dialog.Root open={open} onOpenChange={handleDialogChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/35 z-50" />
-        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
+        <Dialog.Content className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line p-4 sm:p-6 shadow-lg space-y-5 max-h-[90dvh] overflow-y-auto scroll-contain">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-sm font-semibold text-ink">
@@ -227,12 +260,13 @@ export function StatementImportModal({
                     <label className="col-span-2 space-y-1">
                       <span className="text-muted">Account name</span>
                       <input
+                        ref={newAccNameRef}
                         type="text"
                         maxLength={100}
                         placeholder="e.g. Chase Operating"
                         value={newAccName}
                         onChange={(e) => setNewAccName(e.target.value)}
-                        className="w-full px-2.5 py-2 rounded-lg border border-line bg-surface text-ink"
+                        className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink"
                       />
                     </label>
                     <label className="space-y-1">
@@ -244,12 +278,47 @@ export function StatementImportModal({
                         placeholder="4821"
                         value={newAccMask}
                         onChange={(e) => setNewAccMask(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                        className="w-full px-2.5 py-2 rounded-lg border border-line bg-surface text-ink tabular"
+                        className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
                       />
                     </label>
                   </div>
+                  <label className="block space-y-1">
+                    <span className="text-muted">Starting balance ({currency}, optional)</span>
+                    <input
+                      type="number"
+                      step={currency === 'JPY' ? '1' : '0.01'}
+                      inputMode="decimal"
+                      placeholder="0.00 (needed for balance-less CSVs)"
+                      value={newAccBalance}
+                      onChange={(e) => setNewAccBalance(e.target.value)}
+                      className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
+                    />
+                  </label>
                 </div>
               )}
+
+              {pendingFile ? (
+                <div className="p-3.5 rounded-lg bg-canvas border border-line flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink truncate">{pendingFile.name}</div>
+                    <div className="text-muted mt-0.5">
+                      Enter a bank account name above, then preview your statement
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !newAccName.trim()}
+                    onClick={() => {
+                      const f = pendingFile;
+                      setPendingFile(null);
+                      void handleFileSelect(f);
+                    }}
+                    className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0 disabled:opacity-40"
+                  >
+                    Preview
+                  </button>
+                </div>
+              ) : null}
 
               <input
                 ref={fileRef}
@@ -261,12 +330,22 @@ export function StatementImportModal({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => fileRef.current?.click()}
+                onClick={() => {
+                  if (creatingAccount && !newAccName.trim()) {
+                    newAccNameRef.current?.focus();
+                    toast.error('Enter a bank account name first');
+                    return;
+                  }
+                  fileRef.current?.click();
+                }}
                 onDragOver={(e) => {
                   e.preventDefault();
                   if (!busy) setDragging(true);
                 }}
-                onDragLeave={() => setDragging(false)}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                  setDragging(false);
+                }}
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragging(false);
@@ -289,7 +368,7 @@ export function StatementImportModal({
                       : 'Drop a CSV or PDF here, or browse'}
                 </div>
                 <div className="text-xs text-muted">
-                  Checks for duplicates and balance mismatches automatically
+                  CSV exports parse fastest · image or password PDFs should be exported as CSV
                 </div>
               </button>
             </div>
@@ -310,9 +389,19 @@ export function StatementImportModal({
                   </div>
                   <div className="text-muted">
                     {preview.gap_count === 0
-                      ? 'All balances match'
-                      : `${pluralize(preview.gap_count, 'balance mismatch', 'balance mismatches')} found (${formatMoney(preview.gap_delta, currency, { signed: true })})`}
+                      ? 'All running balances match'
+                      : `${pluralize(preview.gap_count, 'balance mismatch', 'balance mismatches')} (${formatMoney(preview.gap_delta, currency, { signed: true })}) — missing intermediate dates can be imported later`}
                   </div>
+                  {Object.entries(preview.detected_columns).some(([, v]) => Boolean(v)) && (
+                    <div className="text-[11px] text-muted pt-0.5">
+                      Detected:{' '}
+                      {Object.entries(preview.detected_columns)
+                        .filter(([, v]) => Boolean(v))
+                        .map(([k, v]) => `${k} → ${v}`)
+                        .join(', ')}
+                      {preview.is_reverse_chronological ? ' · newest-first order reversed' : ''}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -362,23 +451,32 @@ export function StatementImportModal({
                 </table>
               </div>
 
-              {preview.new_rows === 0 && (
+              {preview.total_rows === 0 ? (
+                <p className="text-muted text-center">
+                  No readable transactions were found in this file. Try exporting a CSV with date, description, and amount columns.
+                </p>
+              ) : preview.new_rows === 0 ? (
                 <p className="text-muted text-center">
                   All rows in this file are already imported in your workspace.
                 </p>
-              )}
+              ) : null}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => {
+                  onClick={async () => {
                     if (busy) return;
-                    if (ephemeralAccountId) {
-                      void cleanupEphemeralAccount(ephemeralAccountId);
+                    setBusy(true);
+                    try {
+                      if (ephemeralAccountId) {
+                        await cleanupEphemeralAccount(ephemeralAccountId, true);
+                      }
+                      setPreview(null);
+                      setFile(null);
+                    } finally {
+                      setBusy(false);
                     }
-                    setPreview(null);
-                    setFile(null);
                   }}
                   className="pressable px-3.5 py-2 rounded-lg border border-line text-ink disabled:opacity-40"
                 >

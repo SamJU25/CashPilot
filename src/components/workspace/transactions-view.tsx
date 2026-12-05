@@ -31,9 +31,18 @@ interface TransactionsViewProps {
   currency: string;
   accounts: BankAccount[];
   refreshKey?: number;
+  canManageOrg?: boolean;
+  onOpenImport?: () => void;
 }
 
-export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: TransactionsViewProps) {
+export function TransactionsView({
+  orgId,
+  currency,
+  accounts,
+  refreshKey = 0,
+  canManageOrg = true,
+  onOpenImport,
+}: TransactionsViewProps) {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [accountId, setAccountId] = useState('all');
@@ -81,6 +90,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
         const maxPage = Math.max(1, Math.ceil(res.total / 50));
         if (res.total > 0 && page > maxPage) {
           setPage(maxPage);
+          return;
         }
         setData(res);
         setLoadError(null);
@@ -112,6 +122,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
   }
 
   async function handleRecategorize(tx: TransactionItem, newCat: string) {
+    if (!canManageOrg) return;
     const prevCat = tx.category;
     if (newCat === prevCat || updatingTxIds.has(tx.id)) return;
     const counterpartyKey = tx.counterparty?.trim() ?? '';
@@ -123,23 +134,32 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
       newCat !== 'Transfer' &&
       prevCat !== 'Transfer';
 
+    const matchesTarget = (item: TransactionItem) =>
+      item.id === tx.id ||
+      (canApplyToVendor && item.counterparty.trim().toLowerCase() === counterpartyKey.toLowerCase());
+    const leavesFilteredCategory = category !== 'all' && newCat !== category;
+
     setTxBusy(tx.id, true);
-    setData((curr) =>
-      curr
-        ? {
-            ...curr,
-            items: curr.items.map((item) =>
-              item.id === tx.id || (canApplyToVendor && item.counterparty === tx.counterparty)
-                ? { ...item, category: newCat }
-                : item,
-            ),
-          }
-        : curr,
-    );
+    setData((curr) => {
+      if (!curr) return curr;
+      if (leavesFilteredCategory) {
+        const remaining = curr.items.filter((item) => !matchesTarget(item));
+        const removed = curr.items.length - remaining.length;
+        return {
+          ...curr,
+          items: remaining,
+          total: Math.max(0, curr.total - removed),
+        };
+      }
+      return {
+        ...curr,
+        items: curr.items.map((item) =>
+          matchesTarget(item) ? { ...item, category: newCat } : item,
+        ),
+      };
+    });
     setSelectedTx((curr) =>
-      curr && (curr.id === tx.id || (canApplyToVendor && curr.counterparty === tx.counterparty))
-        ? { ...curr, category: newCat }
-        : curr,
+      curr && matchesTarget(curr) ? { ...curr, category: newCat } : curr,
     );
     try {
       await api.patchTransaction(orgId, tx.id, {
@@ -148,6 +168,9 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
       });
       if (canApplyToVendor) {
         toast.success(`Updated matching ${counterpartyKey} rows to ${newCat}`);
+        if (leavesFilteredCategory) {
+          await load();
+        }
       } else {
         toast.success(`Updated to ${newCat}`, {
           action: {
@@ -177,9 +200,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Update failed');
       setSelectedTx((curr) =>
-        curr && (curr.id === tx.id || (canApplyToVendor && curr.counterparty === tx.counterparty))
-          ? { ...curr, category: prevCat }
-          : curr,
+        curr && matchesTarget(curr) ? { ...curr, category: prevCat } : curr,
       );
       void load();
     } finally {
@@ -204,9 +225,9 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
   return (
     <div className="space-y-4">
       {/* Compact Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-          <div className="relative w-full sm:w-60">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 text-xs">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="relative col-span-2 sm:w-56">
             <Search
               className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               strokeWidth={1.5}
@@ -217,7 +238,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name or note"
-              className="w-full pl-8 pr-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink"
+              className="cp-input w-full h-9 pl-8 pr-3 rounded-lg bg-surface text-ink"
             />
           </div>
 
@@ -228,30 +249,28 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
               setPage(1);
             }}
             ariaLabel="Filter by account"
-            className="py-2 sm:py-1.5 bg-surface"
+            className="w-full sm:w-auto h-9 min-h-[36px] py-1.5 bg-surface"
             options={[
               { value: 'all', label: 'All accounts' },
               ...accounts.map((a) => ({ value: a.id, label: a.name })),
             ]}
           />
 
-          <button
-            type="button"
-            onClick={() => {
-              setCategory((c) => (c === 'Uncategorized' ? 'all' : 'Uncategorized'));
+          <SelectField
+            value={category}
+            onChange={(v) => {
+              setCategory(v);
               setPage(1);
             }}
-            className={cn(
-              'pressable px-2.5 py-2 sm:py-1.5 rounded-lg border border-line',
-              category === 'Uncategorized'
-                ? 'bg-ink text-canvas font-medium'
-                : 'bg-surface text-muted hover:text-ink',
-            )}
-          >
-            Uncategorized
-          </button>
+            ariaLabel="Filter by category"
+            className="w-full sm:w-auto h-9 min-h-[36px] py-1.5 bg-surface"
+            options={[
+              { value: 'all', label: 'All categories' },
+              ...CATEGORY_OPTIONS,
+            ]}
+          />
 
-          <label className="inline-flex items-center gap-1.5 text-muted px-1 py-1.5 sm:py-0 cursor-pointer">
+          <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-1.5 text-muted py-1 sm:py-0 sm:px-1 cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
               checked={hideTransfers}
@@ -265,16 +284,18 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <label className="inline-flex items-center gap-1.5 text-muted py-1.5 sm:py-0 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={applyToVendor}
-              onChange={(e) => setApplyToVendor(e.target.checked)}
-              className="accent-accent"
-            />
-            Apply category to vendor
-          </label>
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
+          {canManageOrg && (
+            <label className="inline-flex items-center gap-1.5 text-muted py-1 sm:py-0 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={applyToVendor}
+                onChange={(e) => setApplyToVendor(e.target.checked)}
+                className="accent-accent"
+              />
+              Apply category to vendor
+            </label>
+          )}
           <button
             type="button"
             disabled={total === 0 || exporting}
@@ -290,7 +311,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
               }
             }}
             className={cn(
-              'pressable inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface font-medium text-ink',
+              'pressable inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-surface font-medium text-ink hover:bg-subtle hover:border-ink/25 ml-auto sm:ml-0',
               (total === 0 || exporting) && 'opacity-40 pointer-events-none',
             )}
           >
@@ -333,21 +354,33 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                   ? 'No operating transactions yet'
                   : 'No transactions imported yet'}
           </div>
-          {(query || accountId !== 'all' || category !== 'all' || hideTransfers) && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                setDebouncedQuery('');
-                setAccountId('all');
-                setCategory('all');
-                setHideTransfers(false);
-                setPage(1);
-              }}
-              className="pressable text-accent hover:underline font-medium py-1.5 px-2 inline-block"
-            >
-              {query || accountId !== 'all' || category !== 'all' ? 'Reset filters' : 'Show transfers'}
-            </button>
+          {accounts.length === 0 && !(query || accountId !== 'all' || category !== 'all') ? (
+            onOpenImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="pressable mt-1 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium inline-block"
+              >
+                Import statement
+              </button>
+            )
+          ) : (
+            (query || accountId !== 'all' || category !== 'all' || hideTransfers) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setDebouncedQuery('');
+                  setAccountId('all');
+                  setCategory('all');
+                  setHideTransfers(false);
+                  setPage(1);
+                }}
+                className="pressable text-accent hover:underline font-medium py-1.5 px-2 inline-block"
+              >
+                {query || accountId !== 'all' || category !== 'all' ? 'Reset filters' : 'Show transfers'}
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -369,7 +402,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                       <button
                         type="button"
                         onClick={() => setSelectedTx(r)}
-                        className="text-left w-full truncate text-sm font-medium text-ink hover:underline block"
+                        className="text-left w-full truncate text-[13px] font-normal text-ink hover:underline block"
                       >
                         {r.counterparty}
                       </button>
@@ -386,17 +419,22 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                       amount={r.amount}
                       currency={currency}
                       signed
-                      className={cn('text-sm font-medium shrink-0', isPos && 'text-good')}
+                      className={cn('text-[13px] font-normal shrink-0', isPos && 'text-good')}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-line/70">
                     <SelectField
+                      variant="inline"
                       value={r.category}
                       onChange={(v) => void handleRecategorize(r, v)}
-                      disabled={updatingTxIds.has(r.id)}
+                      disabled={!canManageOrg || updatingTxIds.has(r.id)}
                       options={rowCatOptions}
                       ariaLabel={`Category for ${r.counterparty}`}
-                      className="py-1.5 px-2.5"
+                      className={cn(
+                        'min-h-[32px] py-1.5 px-2.5',
+                        r.category === 'Uncategorized' &&
+                          'bg-warning/10 border-warning/25 text-warning hover:bg-warning/15 hover:border-warning/40 hover:text-warning',
+                      )}
                     />
                     <button
                       type="button"
@@ -411,7 +449,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
             })}
           </div>
 
-          <div className="hidden sm:block rounded-xl bg-surface border border-line overflow-x-auto">
+          <div className={cn('hidden sm:block rounded-xl bg-surface border border-line overflow-x-auto transition-opacity', loading && data && 'opacity-65')}>
             <table className="w-full text-left border-collapse min-w-[600px]">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
@@ -422,22 +460,29 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                   <th className="py-3 px-4 font-medium text-right">Amount</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line text-sm">
+              <tbody className="divide-y divide-line text-[13px]">
                 {items.map((r) => {
                   const isPos = Number(r.amount) > 0;
                   const rowCatOptions = CATEGORIES.includes(r.category)
                     ? CATEGORY_OPTIONS
                     : [...CATEGORY_OPTIONS, { value: r.category, label: r.category }];
                   return (
-                    <tr key={r.id} className="hover:bg-canvas">
-                      <td className="py-3 px-4 text-xs tabular whitespace-nowrap text-muted">
+                    <tr
+                      key={r.id}
+                      onClick={() => setSelectedTx(r)}
+                      className="hover:bg-canvas cursor-pointer"
+                    >
+                      <td className="py-2.5 px-4 text-xs tabular whitespace-nowrap text-muted">
                         {formatShortDate(r.posted_on, true)}
                       </td>
-                      <td className="py-3 px-4 max-w-[260px]">
+                      <td className="py-2.5 px-4 max-w-[260px]">
                         <button
                           type="button"
-                          onClick={() => setSelectedTx(r)}
-                          className="text-left w-full truncate font-medium text-ink hover:underline block"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedTx(r);
+                          }}
+                          className="text-left w-full truncate font-normal text-ink hover:underline block"
                         >
                           {r.counterparty}
                         </button>
@@ -446,27 +491,33 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                         )}
                       </td>
                       <td
-                        className="py-3 px-4 text-xs text-muted whitespace-nowrap max-w-[160px] truncate"
+                        className="py-2.5 px-4 text-xs text-muted whitespace-nowrap max-w-[160px] truncate"
                         title={accountMap.get(r.bank_account_id) ?? 'Account'}
                       >
                         {accountMap.get(r.bank_account_id) ?? 'Account'}
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
                         <SelectField
+                          variant="inline"
+                          showChevron={false}
+                          title={canManageOrg ? 'Click to change category' : undefined}
                           value={r.category}
                           onChange={(v) => void handleRecategorize(r, v)}
-                          disabled={updatingTxIds.has(r.id)}
+                          disabled={!canManageOrg || updatingTxIds.has(r.id)}
                           options={rowCatOptions}
                           ariaLabel={`Category for ${r.counterparty}`}
-                          className="py-1 px-2.5"
+                          className={cn(
+                            r.category === 'Uncategorized' &&
+                              'bg-warning/10 border-warning/25 text-warning hover:bg-warning/15 hover:border-warning/40 hover:text-warning',
+                          )}
                         />
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right">
                         <Money
                           amount={r.amount}
                           currency={currency}
                           signed
-                          className={cn('font-medium', isPos && 'text-good')}
+                          className={cn('font-normal', isPos && 'text-good')}
                         />
                       </td>
                     </tr>
@@ -488,16 +539,22 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
             <button
               type="button"
               disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink disabled:opacity-40"
+              onClick={() => {
+                setPage((p) => p - 1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
             >
               Previous
             </button>
             <button
               type="button"
               disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink disabled:opacity-40"
+              onClick={() => {
+                setPage((p) => p + 1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
             >
               Next
             </button>
@@ -511,12 +568,17 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
           <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/30 z-50" />
           <Dialog.Content className="cp-drawer-right fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-surface border-l border-line px-6 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between shadow-xl">
             {selectedTx && (
-              <div className="space-y-5 overflow-y-auto scroll-contain">
-                <div className="flex items-center justify-between">
-                  <Dialog.Title className="text-sm font-semibold text-ink">
-                    Transaction details
-                  </Dialog.Title>
-                  <Dialog.Close aria-label="Close" className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink">
+              <div className="space-y-5 overflow-y-auto overflow-x-hidden scroll-contain">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <Dialog.Title className="text-sm font-semibold text-ink">
+                      Transaction details
+                    </Dialog.Title>
+                    <Dialog.Description className="text-xs text-muted mt-0.5">
+                      Statement memo and category details
+                    </Dialog.Description>
+                  </div>
+                  <Dialog.Close aria-label="Close" className="pressable p-2 rounded-lg text-muted hover:text-ink hover:bg-subtle shrink-0">
                     <X className="w-4 h-4" strokeWidth={1.5} />
                   </Dialog.Close>
                 </div>
@@ -546,7 +608,7 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                     <SelectField
                       value={selectedTx.category}
                       onChange={(v) => void handleRecategorize(selectedTx, v)}
-                      disabled={updatingTxIds.has(selectedTx.id)}
+                      disabled={!canManageOrg || updatingTxIds.has(selectedTx.id)}
                       options={
                         CATEGORIES.includes(selectedTx.category)
                           ? CATEGORY_OPTIONS
@@ -572,6 +634,36 @@ export function TransactionsView({ orgId, currency, accounts, refreshKey = 0 }: 
                       <Money amount={selectedTx.running_balance} currency={currency} />
                     </div>
                   )}
+                  <div className="pt-2 border-t border-line/70 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-ink font-medium">Internal transfer</div>
+                      <div className="text-[11px] text-muted">Exclude from operating cash flow</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={selectedTx.is_contra_transfer}
+                      disabled={!canManageOrg || updatingTxIds.has(selectedTx.id)}
+                      onChange={async (e) => {
+                        const nextVal = e.target.checked;
+                        const targetId = selectedTx.id;
+                        setTxBusy(targetId, true);
+                        try {
+                          const updated = await api.patchTransaction(orgId, targetId, {
+                            is_contra_transfer: nextVal,
+                          });
+                          setSelectedTx(updated);
+                          toast.success(nextVal ? 'Marked as internal transfer' : 'Marked as operating transaction');
+                          await load();
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Could not update transfer flag');
+                        } finally {
+                          setTxBusy(targetId, false);
+                        }
+                      }}
+                      aria-label="Mark as internal transfer"
+                      className="accent-accent w-4 h-4 cursor-pointer disabled:opacity-40"
+                    />
+                  </div>
                 </div>
               </div>
             )}

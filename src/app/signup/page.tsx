@@ -2,15 +2,17 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { GoogleAuthButton } from '@/components/ui/google-auth-button';
+import { HeroAura } from '@/components/landing/hero-aura';
 import { PasswordInput } from '@/components/ui/password-input';
 import { SelectField } from '@/components/ui/select-field';
 import { detectBrowserTimezone, SUPPORTED_CURRENCIES } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   value: c.code,
@@ -18,8 +20,16 @@ const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((c) => ({
   shortLabel: c.code,
 }));
 
+type SignupField = 'name' | 'org' | 'email' | 'password' | 'confirm' | null;
+
 export default function SignupPage() {
   const router = useRouter();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const orgRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+
   const [fullName, setFullName] = useState('');
   const [orgName, setOrgName] = useState('');
   const [currency, setCurrency] = useState('USD');
@@ -27,6 +37,13 @@ export default function SignupPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<SignupField>(null);
+
+  function clearFieldError(field: SignupField) {
+    if (formError) setFormError(null);
+    if (invalidField === field) setInvalidField(null);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,27 +51,41 @@ export default function SignupPage() {
     const cleanName = fullName.trim();
     const cleanOrg = orgName.trim();
     const cleanEmail = email.trim();
+
     if (!cleanName) {
-      toast.error('Please enter your name');
+      setFormError('Enter your name.');
+      setInvalidField('name');
+      nameRef.current?.focus();
       return;
     }
     if (!cleanOrg) {
-      toast.error('Please enter your company name');
+      setFormError('Enter your company name.');
+      setInvalidField('org');
+      orgRef.current?.focus();
       return;
     }
-    if (!cleanEmail) {
-      toast.error('Please enter your work email');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError('Enter a valid work email address.');
+      setInvalidField('email');
+      emailRef.current?.focus();
       return;
     }
     if (password.length < 8) {
-      toast.error('Password must be at least 8 characters');
+      setFormError('Password must be at least 8 characters.');
+      setInvalidField('password');
+      passwordRef.current?.focus();
       return;
     }
     if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
+      setFormError('Passwords do not match.');
+      setInvalidField('confirm');
+      confirmRef.current?.focus();
       return;
     }
+
     setSubmitting(true);
+    setFormError(null);
+    setInvalidField(null);
     try {
       await api.signup({
         full_name: cleanName,
@@ -67,23 +98,25 @@ export default function SignupPage() {
       toast.success('Workspace created');
       router.replace('/');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Sign up failed');
+      setFormError(err instanceof Error ? err.message : 'Sign up failed');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] bg-canvas">
+    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">
+      <HeroAura />
+
       <Link
         href="/"
-        className="pressable absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
+        className="pressable z-10 absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
       >
         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         Back
       </Link>
 
-      <div className="w-full max-w-sm space-y-7">
+      <div className="relative z-10 w-full max-w-sm space-y-7">
         <Link href="/" className="inline-flex items-center gap-2">
           <BrandMark />
           <span className="text-sm font-semibold">CashPilot</span>
@@ -99,47 +132,67 @@ export default function SignupPage() {
         </div>
 
         <form
+          noValidate
           onSubmit={handleSubmit}
-          className="rounded-xl bg-surface border border-line p-6 space-y-4 text-xs"
+          className="rounded-2xl bg-surface border border-line cp-card-elevated p-6 space-y-4 text-xs"
         >
           <label className="block space-y-1.5">
             <span className="text-muted">Your name</span>
             <input
+              ref={nameRef}
               type="text"
-              required
+              enterKeyHint="next"
               autoComplete="name"
               maxLength={120}
+              aria-invalid={invalidField === 'name'}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                clearFieldError('name');
+              }}
               placeholder="Sam Rahman"
-              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+              className={cn(
+                'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                invalidField === 'name' && 'border-critical/60',
+              )}
             />
           </label>
 
-          <div className="grid grid-cols-[1fr_auto] gap-3">
+          <div className="grid grid-cols-[1fr_auto] items-end gap-3">
             <label className="block space-y-1.5 min-w-0">
               <span className="text-muted">Company name</span>
               <input
+                ref={orgRef}
                 type="text"
-                required
+                enterKeyHint="next"
                 autoComplete="organization"
                 maxLength={120}
+                aria-invalid={invalidField === 'org'}
                 value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
+                onChange={(e) => {
+                  setOrgName(e.target.value);
+                  clearFieldError('org');
+                }}
                 placeholder="Acme Trading"
-                className="w-full h-9 px-3 rounded-lg border border-line bg-canvas text-ink"
+                className={cn(
+                  'cp-input w-full min-h-[38px] px-3 py-2 rounded-lg border bg-canvas text-ink',
+                  invalidField === 'org' && 'border-critical/60',
+                )}
               />
             </label>
 
             <div className="space-y-1.5 min-w-[96px]">
-              <span className="text-muted block">Currency</span>
+              <label htmlFor="signup-currency" className="text-muted block">
+                Currency
+              </label>
               <SelectField
+                id="signup-currency"
                 value={currency}
                 onChange={setCurrency}
                 options={CURRENCY_OPTIONS}
                 align="end"
                 ariaLabel="Currency"
-                className="w-full h-9 py-0"
+                className="w-full"
               />
             </div>
           </div>
@@ -147,16 +200,25 @@ export default function SignupPage() {
           <label className="block space-y-1.5">
             <span className="text-muted">Work email</span>
             <input
+              ref={emailRef}
               type="email"
               inputMode="email"
+              enterKeyHint="next"
               autoCapitalize="none"
               autoCorrect="off"
-              required
               autoComplete="email"
+              maxLength={254}
+              aria-invalid={invalidField === 'email'}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearFieldError('email');
+              }}
               placeholder="sam@company.com"
-              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+              className={cn(
+                'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                invalidField === 'email' && 'border-critical/60',
+              )}
             />
           </label>
 
@@ -165,13 +227,18 @@ export default function SignupPage() {
               Password (min 8 characters)
             </label>
             <PasswordInput
+              ref={passwordRef}
               id="signup-password"
-              required
-              minLength={8}
+              enterKeyHint="next"
               maxLength={128}
               autoComplete="new-password"
+              aria-invalid={invalidField === 'password'}
+              className={invalidField === 'password' ? 'border-critical/60' : undefined}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearFieldError('password');
+              }}
             />
           </div>
 
@@ -180,15 +247,26 @@ export default function SignupPage() {
               Confirm password
             </label>
             <PasswordInput
+              ref={confirmRef}
               id="signup-confirm-password"
-              required
-              minLength={8}
+              enterKeyHint="done"
               maxLength={128}
               autoComplete="new-password"
+              aria-invalid={invalidField === 'confirm'}
+              className={invalidField === 'confirm' ? 'border-critical/60' : undefined}
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => {
+                setConfirmPassword(e.target.value);
+                clearFieldError('confirm');
+              }}
             />
           </div>
+
+          {formError && (
+            <p role="alert" className="text-critical leading-relaxed">
+              {formError}
+            </p>
+          )}
 
           <button
             type="submit"
@@ -204,15 +282,15 @@ export default function SignupPage() {
             <div className="flex-1 border-t border-line" />
           </div>
 
-          <GoogleAuthButton currency={currency} />
+          <GoogleAuthButton currency={currency} mode="signup" />
 
           <p className="text-[11px] text-muted text-center leading-relaxed">
             By creating an account, you agree to the{' '}
-            <Link href="/terms" className="text-ink hover:underline py-0.5 inline-block">
+            <Link href="/terms" className="text-ink hover:underline py-1 inline-block">
               Terms
             </Link>{' '}
             and{' '}
-            <Link href="/privacy" className="text-ink hover:underline py-0.5 inline-block">
+            <Link href="/privacy" className="text-ink hover:underline py-1 inline-block">
               Privacy Policy
             </Link>
             .
@@ -221,7 +299,7 @@ export default function SignupPage() {
 
         <p className="text-xs text-muted text-center">
           Already have an account?{' '}
-          <Link href="/login" className="text-ink font-medium hover:underline py-1 inline-block">
+          <Link href="/login" className="text-ink font-medium hover:underline py-1.5 inline-block">
             Sign in
           </Link>
         </p>

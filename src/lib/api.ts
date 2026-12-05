@@ -364,7 +364,7 @@ async function refreshSession(): Promise<boolean> {
           credentials: 'include',
           headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
         });
-        if (!res.ok && authExpiredHandler) {
+        if ((res.status === 401 || res.status === 403) && authExpiredHandler) {
           authExpiredHandler();
         }
         return res.ok;
@@ -409,13 +409,17 @@ async function fetchWithAuth(path: string, init: RequestInit = {}, retryOn401 = 
     retryOn401 &&
     !skipRefresh &&
     !init.signal?.aborted &&
-    (res.status === 401 || (res.status === 403 && isMutating && !csrf));
+    res.status === 401;
 
   if (shouldRefresh && (await refreshSession())) {
     if (init.signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
     return fetchWithAuth(path, init, false);
+  }
+
+  if (res.status === 403 && isMutating && !csrf && !skipRefresh && authExpiredHandler) {
+    authExpiredHandler();
   }
 
   return res;
@@ -569,6 +573,20 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  updateAccount: (
+    orgId: string,
+    accountId: string,
+    body: Partial<{
+      name: string;
+      institution: string | null;
+      account_mask: string | null;
+      current_balance: string;
+    }>,
+  ) =>
+    rawFetch<BankAccount>(`/api/v1/orgs/${orgId}/accounts/${accountId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   deleteAccount: (orgId: string, accountId: string) =>
     rawFetch<void>(`/api/v1/orgs/${orgId}/accounts/${accountId}`, { method: 'DELETE' }),
   previewImport: (orgId: string, accountId: string, file: File) => {
@@ -651,6 +669,7 @@ export const api = {
     orgId: string,
     billId: string,
     body: Partial<{
+      direction: 'inflow' | 'outflow';
       label: string;
       category: string;
       amount: string;
@@ -686,6 +705,11 @@ export const api = {
     orgId: string,
     invoiceId: string,
     body: {
+      invoice_number?: string;
+      customer_name?: string;
+      amount?: string;
+      issued_on?: string;
+      due_on?: string;
       expected_payment_date?: string | null;
       paid_amount?: string;
       status?: 'open' | 'partial' | 'paid';

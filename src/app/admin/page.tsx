@@ -52,7 +52,7 @@ export default function AdminConsolePage() {
       try {
         const me = await api.me();
         if (cancelled) return;
-        if (!me.user.is_superadmin) {
+        if (!me.user.is_superadmin || !me.user.email_verified) {
           setStatus('forbidden');
           return;
         }
@@ -61,7 +61,9 @@ export default function AdminConsolePage() {
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) {
-          router.replace('/login');
+          router.replace('/login?expired=1');
+        } else if (err instanceof ApiError && err.status === 403) {
+          setStatus('forbidden');
         } else {
           setLoadError(err instanceof Error ? err.message : 'Could not load admin console');
           setStatus('error');
@@ -121,7 +123,7 @@ export default function AdminConsolePage() {
           <Shield className="w-6 h-6 mx-auto text-muted" strokeWidth={1.5} />
           <h1 className="font-serif text-xl text-ink">Superadmin access required</h1>
           <p className="text-xs text-muted">
-            Your account does not have platform operator permissions.
+            Your account does not have verified platform operator permissions.
           </p>
           <Link
             href="/"
@@ -140,13 +142,21 @@ export default function AdminConsolePage() {
         <div className="max-w-sm w-full rounded-xl bg-surface border border-line p-6 text-center space-y-3">
           <div className="text-sm font-medium text-ink">Could not load admin console</div>
           <p className="text-xs text-muted">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
-          >
-            Retry
-          </button>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+            >
+              Retry
+            </button>
+            <Link
+              href="/"
+              className="pressable px-4 py-2 rounded-lg border border-line bg-canvas text-ink text-xs font-medium"
+            >
+              Back to CashPilot
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -225,9 +235,15 @@ export default function AdminConsolePage() {
                   type="search"
                   aria-label="Search workspaces by name or owner email"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setQuery(next);
+                    if (next === '' && !searching) {
+                      void loadAll('');
+                    }
+                  }}
                   placeholder="Search org or owner email"
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-line bg-canvas text-ink w-56"
+                  className="cp-input pl-8 pr-3 py-1.5 rounded-lg bg-canvas text-ink w-56"
                 />
               </div>
               <button
@@ -307,7 +323,11 @@ export default function AdminConsolePage() {
                               const kind = confirmAction.kind;
                               setConfirmAction(null);
                               if (kind === 'free') {
-                                void patchOrg(o.id, { plan_tier: 'free' }, `Moved ${o.name} to Free`);
+                                void patchOrg(
+                                  o.id,
+                                  { plan_tier: 'free', subscription_status: 'canceled' },
+                                  `Moved ${o.name} to Free`,
+                                );
                               } else {
                                 void patchOrg(o.id, { is_suspended: true }, `Suspended ${o.name}`);
                               }
@@ -366,7 +386,7 @@ export default function AdminConsolePage() {
                                 setConfirmAction({ orgId: o.id, kind: 'suspend' });
                               }
                             }}
-                            className={`pressable px-2.5 py-1 rounded-md border border-line font-medium disabled:opacity-40 ${
+                            className={`pressable px-2.5 py-1 rounded-md border border-line bg-canvas font-medium disabled:opacity-40 ${
                               o.is_suspended ? 'text-good' : 'text-critical'
                             }`}
                           >

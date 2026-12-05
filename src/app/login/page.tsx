@@ -2,19 +2,27 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { BrandMark } from '@/components/ui/brand-mark';
 import { GoogleAuthButton } from '@/components/ui/google-auth-button';
+import { HeroAura } from '@/components/landing/hero-aura';
 import { PasswordInput } from '@/components/ui/password-input';
+import { cn } from '@/lib/utils';
+
+type LoginField = 'email' | 'password' | null;
 
 export default function LoginPage() {
   const router = useRouter();
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<LoginField>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -22,10 +30,9 @@ export default function LoginPage() {
     const expired = params.get('expired') === '1';
     const oauthErr = params.get('oauth_error');
     if (expired) {
-      toast.error('Session expired. Please sign in again.');
-    }
-    if (oauthErr) {
-      toast.error(oauthErr);
+      setFormError('Session expired. Please sign in again.');
+    } else if (oauthErr) {
+      setFormError(oauthErr);
     }
     if (expired || oauthErr) {
       window.history.replaceState({}, '', window.location.pathname);
@@ -36,32 +43,45 @@ export default function LoginPage() {
     e.preventDefault();
     if (submitting) return;
     const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      toast.error('Please enter your work email');
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError('Enter a valid work email address.');
+      setInvalidField('email');
+      emailRef.current?.focus();
       return;
     }
+    if (!password) {
+      setFormError('Enter your password.');
+      setInvalidField('password');
+      passwordRef.current?.focus();
+      return;
+    }
+
     setSubmitting(true);
+    setFormError(null);
+    setInvalidField(null);
     try {
       await api.login({ email: cleanEmail, password });
       router.replace('/');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Sign in failed');
+      setFormError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] bg-canvas">
+    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">
+      <HeroAura />
+
       <Link
         href="/"
-        className="pressable absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
+        className="pressable z-10 absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
       >
         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         Back
       </Link>
 
-      <div className="w-full max-w-sm space-y-7">
+      <div className="relative z-10 w-full max-w-sm space-y-7">
         <Link href="/" className="inline-flex items-center gap-2">
           <BrandMark />
           <span className="text-sm font-semibold">CashPilot</span>
@@ -75,22 +95,33 @@ export default function LoginPage() {
         </div>
 
         <form
+          noValidate
           onSubmit={handleSubmit}
-          className="rounded-xl bg-surface border border-line p-6 space-y-4 text-xs"
+          className="rounded-2xl bg-surface border border-line cp-card-elevated p-6 space-y-4 text-xs"
         >
           <label className="block space-y-1.5">
             <span className="text-muted">Work email</span>
             <input
+              ref={emailRef}
               type="email"
               inputMode="email"
+              enterKeyHint="next"
               autoCapitalize="none"
               autoCorrect="off"
-              required
               autoComplete="email"
+              maxLength={254}
+              aria-invalid={invalidField === 'email'}
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (formError) setFormError(null);
+                if (invalidField === 'email') setInvalidField(null);
+              }}
               placeholder="sam@company.com"
-              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas text-ink"
+              className={cn(
+                'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                invalidField === 'email' && 'border-critical/60',
+              )}
             />
           </label>
 
@@ -99,18 +130,32 @@ export default function LoginPage() {
               <label htmlFor="login-password" className="text-muted">
                 Password
               </label>
-              <Link href="/forgot-password" className="text-accent hover:underline py-1 inline-block">
+              <Link href="/forgot-password" className="text-accent hover:underline py-1.5 -my-1.5 inline-block">
                 Forgot password?
               </Link>
             </div>
             <PasswordInput
+              ref={passwordRef}
               id="login-password"
-              required
+              enterKeyHint="go"
               autoComplete="current-password"
+              maxLength={128}
+              aria-invalid={invalidField === 'password'}
+              className={invalidField === 'password' ? 'border-critical/60' : undefined}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (formError) setFormError(null);
+                if (invalidField === 'password') setInvalidField(null);
+              }}
             />
           </div>
+
+          {formError && (
+            <p role="alert" className="text-critical leading-relaxed">
+              {formError}
+            </p>
+          )}
 
           <button
             type="submit"
@@ -126,12 +171,12 @@ export default function LoginPage() {
             <div className="flex-1 border-t border-line" />
           </div>
 
-          <GoogleAuthButton />
+          <GoogleAuthButton mode="signin" />
         </form>
 
         <p className="text-xs text-muted text-center">
           New to CashPilot?{' '}
-          <Link href="/signup" className="text-ink font-medium hover:underline py-1 inline-block">
+          <Link href="/signup" className="text-ink font-medium hover:underline py-1.5 inline-block">
             Create an account
           </Link>
         </p>

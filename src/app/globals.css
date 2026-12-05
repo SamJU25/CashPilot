@@ -18,6 +18,7 @@
     --critical: #c81e1e;
 
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   }
 
@@ -27,6 +28,15 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     scrollbar-gutter: stable;
+  }
+
+  /* html already reserves the scrollbar gutter, so neutralize Radix scroll-lock's extra margin/padding compensation */
+  @supports (scrollbar-gutter: stable) {
+    html body[data-scroll-locked] {
+      margin-right: 0 !important;
+      padding-right: 0 !important;
+      --removed-body-scroll-bar-size: 0px !important;
+    }
   }
 
   html:has(.cp-app-shell) {
@@ -128,6 +138,55 @@
 .dot-grid {
   background-image: radial-gradient(color-mix(in srgb, var(--text-muted) 16%, transparent) 0.85px, transparent 0.85px);
   background-size: 18px 18px;
+}
+
+.cp-hero-aura {
+  background:
+    radial-gradient(54% 56% at 24% 12%, rgba(30, 58, 95, 0.14) 0%, rgba(30, 58, 95, 0.04) 50%, transparent 80%),
+    radial-gradient(50% 54% at 78% 18%, rgba(4, 120, 87, 0.11) 0%, rgba(4, 120, 87, 0.03) 50%, transparent 80%),
+    radial-gradient(46% 50% at 52% 84%, rgba(30, 58, 95, 0.06) 0%, transparent 76%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cp-hero-aura {
+    animation: cp-aura-drift 20s ease-in-out infinite alternate;
+  }
+}
+
+.cp-hero-grid {
+  background-image: radial-gradient(rgba(9, 9, 11, 0.11) 1.05px, transparent 1.05px);
+  background-size: 22px 22px;
+}
+
+.cp-card-elevated {
+  box-shadow:
+    0 0 0 0.5px rgba(9, 9, 11, 0.04),
+    0 2px 6px rgba(9, 9, 11, 0.025),
+    0 14px 32px -4px rgba(9, 9, 11, 0.055);
+}
+
+.cp-input {
+  border-width: 1px;
+  border-style: solid;
+  border-color: rgba(9, 9, 11, 0.18);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cp-input:hover:not(:disabled) {
+  border-color: rgba(9, 9, 11, 0.32);
+}
+
+.cp-input:focus {
+  border-color: var(--accent);
+}
+
+@keyframes cp-aura-drift {
+  from {
+    transform: translate3d(-1.5%, -1%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.5%, 1.5%, 0) scale(1.04);
+  }
 }
 
 @keyframes fade-up {
@@ -291,6 +350,19 @@
   animation: cp-step-enter 180ms var(--ease-out) both;
 }
 
+.cp-tab-panel {
+  animation: cp-fade-in 160ms var(--ease-out) both;
+}
+
+.cp-tab-indicator {
+  transition: clip-path 220ms var(--ease-in-out);
+  will-change: clip-path;
+}
+
+.cp-tab-indicator[data-ready='false'] {
+  transition: none;
+}
+
 .cp-collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -343,8 +415,13 @@
   .cp-drawer-right[data-state='open'],
   .cp-popover[data-state='open'],
   .cp-assistant-panel,
-  .cp-step-in {
+  .cp-step-in,
+  .cp-tab-panel {
     animation: cp-fade-in 150ms ease both !important;
+  }
+
+  .cp-tab-indicator {
+    transition: none !important;
   }
 
   .cp-overlay[data-state='closed'],
@@ -356,6 +433,11 @@
 
   .cp-collapse {
     transition: opacity 150ms ease !important;
+  }
+
+  .cp-hero-aura {
+    animation: none !important;
+    transform: none !important;
   }
 
   .cp-skeleton {

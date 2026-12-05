@@ -28,12 +28,15 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
   const daysNum = Number.isFinite(rawDays) ? rawDays : 0;
   const repayNum = Number.isFinite(rawRepay) ? rawRepay : 0;
   const factorNum = Number.isFinite(rawFactor) ? rawFactor : 0;
+  const zeroAmt = amount !== '' && Number.isFinite(rawAmt) && rawAmt === 0;
+  const zeroRepay = mode === 'repay' && totalRepay !== '' && Number.isFinite(rawRepay) && rawRepay <= 0;
+  const zeroFactor = mode === 'factor' && factor !== '' && Number.isFinite(rawFactor) && rawFactor <= 0;
   const hasNegative =
     (amount !== '' && rawAmt < 0) ||
     (days !== '' && rawDays <= 0) ||
     (mode === 'repay' && totalRepay !== '' && rawRepay < 0) ||
     (mode === 'factor' && factor !== '' && rawFactor < 0);
-  const repayTooLow = mode === 'repay' && amtNum > 0 && repayNum > 0 && repayNum <= amtNum;
+  const repayTooLow = mode === 'repay' && amtNum > 0 && repayNum > 0 && repayNum < amtNum;
   const factorTooLow = mode === 'factor' && factorNum > 0 && factorNum < 1;
   const daysTooLow = days !== '' && daysNum < 1;
   const secondFilled = mode === 'repay' ? repayNum > 0 : factorNum > 0;
@@ -52,9 +55,15 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-lg border border-line bg-canvas p-0.5 text-xs">
+      <div
+        role="tablist"
+        aria-label="Calculation mode"
+        className="inline-flex rounded-lg border border-line bg-canvas p-0.5 text-xs"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'repay'}
           onClick={() => setMode('repay')}
           className={cn(
             'pressable px-3 py-1.5 rounded-md font-medium',
@@ -65,6 +74,8 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'factor'}
           onClick={() => setMode('factor')}
           className={cn(
             'pressable px-3 py-1.5 rounded-md font-medium',
@@ -75,67 +86,67 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-        <label className="col-span-2 sm:col-span-1 space-y-1.5">
-          <span className="text-muted">You receive ({currency})</span>
+      <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-3 text-xs">
+        <label className="space-y-1.5 block">
+          <span className="text-muted block">You receive ({currency})</span>
           <input
             type="number"
             inputMode="decimal"
             min={0}
-            step="0.01"
-            placeholder="0.00"
+            step={currency === 'JPY' ? '1' : '0.01'}
+            placeholder="10000"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+            className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
           />
         </label>
 
         {mode === 'repay' ? (
-          <label className="space-y-1.5">
-            <span className="text-muted">You pay back ({currency})</span>
+          <label className="space-y-1.5 block">
+            <span className="text-muted block">You pay back ({currency})</span>
             <input
               type="number"
               inputMode="decimal"
               min={0}
-              step="0.01"
-              placeholder="0.00"
+              step={currency === 'JPY' ? '1' : '0.01'}
+              placeholder="11500"
               value={totalRepay}
               onChange={(e) => setTotalRepay(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+              className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
             />
           </label>
         ) : (
-          <label className="space-y-1.5">
-            <span className="text-muted">Factor rate</span>
+          <label className="space-y-1.5 block">
+            <span className="text-muted block">Factor rate</span>
             <input
               type="number"
               inputMode="decimal"
               min={1}
               step="0.01"
-              placeholder="0.00"
+              placeholder="1.15"
               value={factor}
               onChange={(e) => setFactor(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+              className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
             />
           </label>
         )}
 
-        <label className="space-y-1.5">
-          <span className="text-muted">Repayment days</span>
+        <label className="space-y-1.5 block">
+          <span className="text-muted block">Repayment days</span>
           <input
             type="number"
             inputMode="numeric"
             min={1}
             step={1}
-            placeholder="0"
+            placeholder="90"
             value={days}
             onChange={(e) => setDays(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-line bg-canvas tabular text-ink"
+            className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
           />
         </label>
       </div>
 
-      <div className="p-4 rounded-xl bg-canvas border border-line space-y-2">
+      <div aria-live="polite" className="p-4 rounded-xl bg-canvas border border-line space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted">Real annual rate (APR)</span>
           <span
@@ -155,13 +166,25 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             {hasInput ? formatMoney(totalCost, currency) : '—'}
           </span>
         </div>
-        {daysTooLow ? (
+        {zeroAmt ? (
+          <p className="text-xs text-warning pt-1">
+            Enter an amount received greater than 0.
+          </p>
+        ) : zeroRepay ? (
+          <p className="text-xs text-warning pt-1">
+            Enter a total repayment amount greater than 0.
+          </p>
+        ) : zeroFactor ? (
+          <p className="text-xs text-warning pt-1">
+            Factor rate must be at least 1.0 (e.g. 1.15).
+          </p>
+        ) : daysTooLow ? (
           <p className="text-xs text-warning pt-1">
             Repayment term must be at least 1 day.
           </p>
         ) : repayTooLow ? (
           <p className="text-xs text-warning pt-1">
-            Total repayment must be greater than the amount received.
+            Total repayment cannot be less than the amount received.
           </p>
         ) : factorTooLow ? (
           <p className="text-xs text-warning pt-1">

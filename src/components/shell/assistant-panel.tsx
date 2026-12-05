@@ -12,11 +12,19 @@ interface Message {
   role: 'user' | 'assistant';
   text: string;
   toolsUsed?: string[];
+  mode?: 'llm' | 'deterministic';
   chip?: AssistantResponse['action_chip'];
   proposedAction?: ProposedAction | null;
   actionStatus?: 'idle' | 'saving' | 'saved' | 'dismissed';
   isError?: boolean;
   retryPrompt?: string;
+}
+
+function cleanAssistantReply(raw: string): string {
+  return raw
+    .replace(/^#{1,4}\s+/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1');
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -59,6 +67,7 @@ interface AssistantPanelProps {
   orgName: string;
   planLabel?: string;
   currency: string;
+  canManageOrg?: boolean;
   onNavigateTab: (tab: 'cash' | 'transactions' | 'bills' | 'accounts') => void;
   onOpenApr: () => void;
   onOpenPlan?: () => void;
@@ -211,6 +220,9 @@ function sanitizeSessions(raw: unknown): ChatSession[] {
 }
 
 function formatProposedSummary(action: ProposedAction, currency: string): string {
+  if ('summary' in action && typeof action.summary === 'string' && action.summary.trim()) {
+    return action.summary.trim();
+  }
   if (action.type === 'create_bill') {
     const freqLabel = action.payload.frequency.replace('_', '-');
     return `Schedule ${action.payload.label} (${formatMoney(action.payload.amount, currency)}, ${freqLabel})`;
@@ -249,6 +261,7 @@ export function AssistantPanel({
   orgName,
   planLabel = 'Free',
   currency,
+  canManageOrg = true,
   onNavigateTab,
   onOpenApr,
   onOpenPlan,
@@ -263,7 +276,7 @@ export function AssistantPanel({
   const [confirmDeleteChatId, setConfirmDeleteChatId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const silentAbortRef = useRef(false);
@@ -389,10 +402,19 @@ export function AssistantPanel({
   }, [open, showHistory]);
 
   useEffect(() => {
-    if (logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
+    if (!open || !showHistory) {
+      setConfirmDeleteChatId(null);
     }
-  }, [messages.length, busy, showHistory]);
+  }, [open, showHistory]);
+
+  useEffect(() => {
+    if (!open || showHistory) return;
+    requestAnimationFrame(() => {
+      if (logRef.current) {
+        logRef.current.scrollTop = logRef.current.scrollHeight;
+      }
+    });
+  }, [open, messages.length, busy, showHistory]);
 
   async function submitQuestion(q: string) {
     const clean = q.trim();
@@ -402,7 +424,12 @@ export function AssistantPanel({
 
     const reqSeq = ++requestSeqRef.current;
     const userMsg: Message = { id: genId('u'), role: 'user', text: clean };
-    const nowIso = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const nowIso = new Date().toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
 
     const isExisting = Boolean(activeId && sessions.some((s) => s.id === activeId));
     const targetId = isExisting && activeId ? activeId : genId('chat');
@@ -462,6 +489,7 @@ export function AssistantPanel({
         role: 'assistant',
         text: res.reply,
         toolsUsed: res.tools_used,
+        mode: res.mode,
         chip: res.action_chip,
         proposedAction: res.proposed_action ?? null,
         actionStatus: res.proposed_action ? 'idle' : undefined,
@@ -502,10 +530,19 @@ export function AssistantPanel({
     abortRef.current?.abort();
   }
 
+  function handleClose() {
+    setInstantOpen(false);
+    setConfirmDeleteChatId(null);
+    onOpenChange(false);
+  }
+
   function startNewChat() {
     abortInFlight(true);
+    setConfirmDeleteChatId(null);
     setShowHistory(false);
     setActiveId(null);
+    setInput('');
+    if (inputRef.current) inputRef.current.style.height = 'auto';
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
@@ -589,7 +626,7 @@ export function AssistantPanel({
       {open && (
         <div
           aria-hidden="true"
-          onClick={() => onOpenChange(false)}
+          onClick={handleClose}
           className="sm:hidden fixed inset-0 z-40 bg-black/30"
         />
       )}
@@ -598,10 +635,12 @@ export function AssistantPanel({
           bottom: open ? 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' : 'calc(1rem + env(safe-area-inset-bottom, 0px))',
           right: 'max(0.75rem, env(safe-area-inset-right, 0px))',
         }}
-        className="fixed sm:!bottom-5 sm:!right-5 z-40 flex flex-col items-end"
+        className={`fixed sm:!bottom-5 sm:!right-5 flex flex-col items-end ${open ? 'z-40' : 'z-20'}`}
       >
       {open ? (
         <section
+          role="dialog"
+          aria-modal="true"
           aria-label="CashPilot assistant"
           data-instant={instantOpen ? 'true' : 'false'}
           style={{
@@ -618,16 +657,29 @@ export function AssistantPanel({
                 <div className="text-[13px] font-semibold text-ink leading-tight truncate">
                   {showHistory ? 'Chat history' : 'CashPilot'}
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenPlan}
-                  className="inline-flex items-center gap-1.5 max-w-full py-0.5 text-[11px] text-muted hover:text-ink text-left"
-                >
-                  <span className="truncate min-w-0">{orgName}</span>
-                  <span className="px-1.5 py-0.2 rounded bg-subtle text-ink font-medium shrink-0">
-                    {planLabel}
-                  </span>
-                </button>
+                {onOpenPlan ? (
+                  <button
+                    type="button"
+                    onClick={onOpenPlan}
+                    className="inline-flex items-center gap-1.5 max-w-full py-0.5 text-[11px] text-muted hover:text-ink text-left"
+                  >
+                    <span className="truncate min-w-0">{orgName}</span>
+                    {planLabel && planLabel !== 'Free' && (
+                      <span className="px-1.5 py-0.5 rounded bg-subtle text-ink font-medium shrink-0">
+                        {planLabel}
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 max-w-full py-0.5 text-[11px] text-muted">
+                    <span className="truncate min-w-0">{orgName}</span>
+                    {planLabel && planLabel !== 'Free' && (
+                      <span className="px-1.5 py-0.5 rounded bg-subtle text-ink font-medium shrink-0">
+                        {planLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -637,7 +689,7 @@ export function AssistantPanel({
                 onClick={() => setShowHistory((v) => !v)}
                 title="Chat history"
                 aria-label="Chat history"
-                className={`pressable p-2 sm:p-1.5 rounded-lg ${
+                className={`pressable p-2.5 sm:p-1.5 rounded-lg ${
                   showHistory ? 'bg-subtle text-ink' : 'text-muted hover:text-ink hover:bg-subtle'
                 }`}
               >
@@ -646,18 +698,18 @@ export function AssistantPanel({
               <button
                 type="button"
                 onClick={startNewChat}
-                title="New chat"
-                aria-label="New chat"
-                className="pressable p-2 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                title={messages.length > 0 && !showHistory ? 'Clear / New chat' : 'New chat'}
+                aria-label={messages.length > 0 && !showHistory ? 'Clear and start new chat' : 'New chat'}
+                className="pressable p-2.5 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
               >
                 <SquarePen className="w-4 h-4 sm:w-[15px] sm:h-[15px]" strokeWidth={1.5} />
               </button>
               <button
                 type="button"
-                onClick={() => onOpenChange(false)}
+                onClick={handleClose}
                 title="Close"
                 aria-label="Close chat"
-                className="pressable p-2 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                className="pressable p-2.5 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
               >
                 <X className="w-4 h-4 sm:w-[15px] sm:h-[15px]" strokeWidth={1.5} />
               </button>
@@ -666,7 +718,7 @@ export function AssistantPanel({
 
           {/* Body: Either History List OR Active Conversation */}
           {showHistory ? (
-            <div className="flex-1 overflow-y-auto scroll-contain p-3 space-y-1.5 text-xs">
+            <div className="flex-1 overflow-y-auto bg-surface scroll-contain p-3 space-y-1.5 text-xs">
               {sessions.length === 0 ? (
                 <div className="py-12 text-center text-muted">No saved chats yet</div>
               ) : (
@@ -761,11 +813,28 @@ export function AssistantPanel({
                           : 'px-3 py-2 rounded-2xl rounded-bl-sm bg-subtle text-ink max-w-[88%] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]'
                       }
                     >
-                      {m.text}
+                      {m.role === 'assistant' ? cleanAssistantReply(m.text) : m.text}
                     </div>
-                    {m.role === 'assistant' && m.toolsUsed && m.toolsUsed.length > 0 && (
-                      <div className="text-[11px] text-muted px-0.5 leading-snug">
-                        {formatToolsUsed(m.toolsUsed)}
+                    {m.role === 'assistant' && !m.isError && (m.toolsUsed?.length || m.mode === 'deterministic') && (
+                      <div className="text-[11px] text-muted px-0.5 leading-snug flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        {m.toolsUsed && m.toolsUsed.length > 0 && <span>{formatToolsUsed(m.toolsUsed)}</span>}
+                        {m.mode === 'deterministic' && (
+                          <span>
+                            {m.toolsUsed && m.toolsUsed.length > 0 ? '· ' : ''}Basic Q&amp;A
+                            {canManageOrg && onOpenPlan ? (
+                              <>
+                                {' · '}
+                                <button
+                                  type="button"
+                                  onClick={onOpenPlan}
+                                  className="text-accent hover:underline font-medium"
+                                >
+                                  Unlock full AI
+                                </button>
+                              </>
+                            ) : null}
+                          </span>
+                        )}
                       </div>
                     )}
                     {m.isError && m.retryPrompt && (
@@ -791,7 +860,8 @@ export function AssistantPanel({
                             </div>
                             {m.proposedAction.type === 'create_bill' && (
                               <div className="text-[11px] text-muted">
-                                Due {formatShortDate(m.proposedAction.payload.next_due_date, true)} ·{' '}
+                                {m.proposedAction.payload.direction === 'inflow' ? 'Income' : 'Expense'} · Due{' '}
+                                {formatShortDate(m.proposedAction.payload.next_due_date, true)} ·{' '}
                                 {m.proposedAction.payload.category}
                               </div>
                             )}
@@ -839,14 +909,17 @@ export function AssistantPanel({
                       </button>
                     )}
                     {m.role === 'assistant' &&
-                      m.text.includes('Monthly AI token limit reached') &&
-                      onOpenPlan && (
+                      canManageOrg &&
+                      onOpenPlan &&
+                      (m.text.includes('token limit reached') ||
+                        m.text.includes('Daily chat limit reached') ||
+                        m.text.includes('check it in Settings')) && (
                         <button
                           type="button"
                           onClick={onOpenPlan}
                           className="pressable px-2.5 py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium"
                         >
-                          Add +2M tokens ($3)
+                          {m.text.includes('check it in Settings') ? 'Open AI Settings' : 'Manage plan & tokens'}
                         </button>
                       )}
                   </div>
@@ -865,25 +938,39 @@ export function AssistantPanel({
             onSubmit={(e) => {
               e.preventDefault();
               void submitQuestion(input);
+              if (inputRef.current) inputRef.current.style.height = 'auto';
             }}
             className="p-2.5 border-t border-line bg-surface shrink-0"
           >
-            <div className="flex items-center gap-1.5 rounded-xl border border-line bg-canvas px-2.5 py-1 focus-within:border-ink/35">
-              <input
+            <div className="flex items-end gap-1.5 rounded-xl border border-line bg-canvas px-2.5 py-1.5 focus-within:border-ink/35">
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={1}
                 maxLength={1000}
                 enterKeyHint="send"
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask a question"
-                className="flex-1 min-w-0 bg-transparent text-base md:text-xs outline-none py-1.5 text-ink"
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 104)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (!busy && input.trim()) {
+                      void submitQuestion(input);
+                      if (inputRef.current) inputRef.current.style.height = 'auto';
+                    }
+                  }
+                }}
+                placeholder="Ask a question…"
+                className="flex-1 min-w-0 bg-transparent text-base md:text-xs outline-none py-1 text-ink resize-none max-h-[104px] leading-relaxed overflow-y-hidden"
               />
               {busy ? (
                 <button
                   type="button"
                   onClick={handleStop}
-                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink text-xs font-medium"
+                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle text-xs font-medium"
                 >
                   Stop
                 </button>
@@ -891,7 +978,7 @@ export function AssistantPanel({
                 <button
                   type="submit"
                   disabled={!input.trim()}
-                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg bg-ink text-canvas text-xs font-medium disabled:opacity-40"
+                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg bg-ink text-canvas hover:bg-ink/90 text-xs font-medium disabled:opacity-40"
                 >
                   Send
                 </button>
@@ -906,6 +993,7 @@ export function AssistantPanel({
             setInstantOpen(false);
             onOpenChange(true);
           }}
+          title="Ask CashPilot (Ctrl+K / ⌘K)"
           style={{
             boxShadow: '0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08)',
           }}

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { api, type AuthSession, type Org, type User } from '@/lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { ApiError, api, type AuthSession, type Org, type User } from '@/lib/api';
 import { LandingPage } from '@/components/landing/landing-page';
 import { AppShell } from '@/components/shell/app-shell';
 
@@ -9,9 +9,14 @@ export function HomeClient() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [slowBoot, setSlowBoot] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setBootError(null);
+    setSlowBoot(false);
     const timer = window.setTimeout(() => {
       if (active) setSlowBoot(true);
     }, 4000);
@@ -19,10 +24,23 @@ export function HomeClient() {
     api
       .me()
       .then((s) => {
-        if (active) setSession(s);
+        if (active) {
+          setSession(s);
+          setBootError(null);
+        }
       })
-      .catch(() => {
-        if (active) setSession(null);
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setSession(null);
+          setBootError(null);
+        } else {
+          setBootError(
+            err instanceof Error
+              ? err.message
+              : 'Server is waking up or temporarily unreachable. Please try again.',
+          );
+        }
       })
       .finally(() => {
         window.clearTimeout(timer);
@@ -33,6 +51,14 @@ export function HomeClient() {
       active = false;
       window.clearTimeout(timer);
     };
+  }, [attempt]);
+
+  const handleOrgUpdated = useCallback((org: Org) => {
+    setSession((prev) => (prev ? { ...prev, org } : prev));
+  }, []);
+
+  const handleUserUpdated = useCallback((user: User) => {
+    setSession((prev) => (prev ? { ...prev, user } : prev));
   }, []);
 
   if (loading) {
@@ -48,16 +74,26 @@ export function HomeClient() {
     );
   }
 
+  if (bootError) {
+    return (
+      <main className="min-h-[100dvh] flex items-center justify-center bg-canvas px-4">
+        <div className="max-w-sm w-full rounded-xl bg-surface border border-line p-6 text-center space-y-3">
+          <div className="text-sm font-medium text-ink">Unable to connect to CashPilot</div>
+          <p className="text-xs text-muted">{bootError}</p>
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+          >
+            Retry
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   if (!session) {
     return <LandingPage />;
-  }
-
-  function handleOrgUpdated(org: Org) {
-    setSession((prev) => (prev ? { ...prev, org } : prev));
-  }
-
-  function handleUserUpdated(user: User) {
-    setSession((prev) => (prev ? { ...prev, user } : prev));
   }
 
   return (

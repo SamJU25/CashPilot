@@ -12,6 +12,7 @@ export interface SelectOption {
 }
 
 interface SelectFieldProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   options: SelectOption[];
@@ -20,9 +21,13 @@ interface SelectFieldProps {
   align?: 'start' | 'end';
   ariaLabel?: string;
   disabled?: boolean;
+  variant?: 'default' | 'inline';
+  showChevron?: boolean;
+  title?: string;
 }
 
 export function SelectField({
+  id,
   value,
   onChange,
   options,
@@ -31,6 +36,9 @@ export function SelectField({
   align = 'start',
   ariaLabel,
   disabled = false,
+  variant = 'default',
+  showChevron = true,
+  title,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -39,22 +47,30 @@ export function SelectField({
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button
+          id={id}
           type="button"
           disabled={disabled}
+          title={title}
           aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={open}
           className={cn(
-            'pressable inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-line bg-canvas text-xs text-ink hover:border-ink/30 focus-visible:outline-accent disabled:opacity-60 disabled:pointer-events-none',
+            variant === 'inline'
+              ? 'pressable inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-md border border-line/80 bg-subtle text-xs font-normal text-ink-2 hover:bg-canvas hover:border-ink/25 hover:text-ink data-[state=open]:bg-canvas data-[state=open]:border-ink/30 data-[state=open]:text-ink transition-colors duration-150 focus-visible:outline-accent disabled:opacity-65 disabled:pointer-events-none'
+              : 'pressable cp-input inline-flex items-center justify-between gap-2 px-3 py-2 min-h-[38px] rounded-lg border bg-canvas text-xs text-ink focus-visible:outline-accent disabled:opacity-60 disabled:pointer-events-none',
             className,
           )}
         >
           <span className="truncate">{selected ? (selected.shortLabel ?? selected.label) : placeholder}</span>
-          <ChevronDown
-            className={cn(
-              'w-3.5 h-3.5 text-muted shrink-0 transition-transform duration-150 [transition-timing-function:var(--ease-out)]',
-              open && 'rotate-180',
-            )}
-            strokeWidth={1.5}
-          />
+          {showChevron && (
+            <ChevronDown
+              className={cn(
+                'w-3.5 h-3.5 text-muted shrink-0 transition-transform duration-150 [transition-timing-function:var(--ease-out)]',
+                open && 'rotate-180',
+              )}
+              strokeWidth={1.5}
+            />
+          )}
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -62,6 +78,8 @@ export function SelectField({
           align={align}
           sideOffset={6}
           collisionPadding={8}
+          role="listbox"
+          aria-label={ariaLabel}
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
           className="cp-popover z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-16px))] max-h-60 overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
@@ -72,6 +90,8 @@ export function SelectField({
               <button
                 key={opt.value}
                 type="button"
+                role="option"
+                aria-selected={active}
                 onClick={() => {
                   onChange(opt.value);
                   setOpen(false);

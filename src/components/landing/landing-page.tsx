@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronDown } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
+import { HeroAura } from '@/components/landing/hero-aura';
 import { cn } from '@/lib/utils';
 
 // 13-week realistic balances ($): profitable business with a Week 6 Payroll+VAT crunch
@@ -289,17 +290,34 @@ export function LandingPage() {
   const flightPathD = buildFlightPath(corridorSize.w, corridorSize.h);
 
   const cardSurfaceClass =
-    'rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_28px_rgba(0,0,0,0.04)] overflow-hidden';
+    'rounded-2xl bg-surface border border-line cp-card-elevated overflow-hidden';
 
   return (
-    <div className="min-h-[100svh] bg-canvas text-ink flex flex-col">
+    <div className="relative min-h-[100svh] text-ink flex flex-col">
+      <HeroAura />
+
       {/* Solid Sticky Top Bar (zero bleed-through smudge) */}
       <header className="sticky top-0 z-30 bg-surface border-b border-line pt-[env(safe-area-inset-top)]">
-        <div className="w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
+        <div className="relative w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2 shrink-0 py-1.5">
             <BrandMark />
             <span className="text-sm font-semibold text-ink">CashPilot</span>
           </Link>
+
+          <nav
+            aria-label="Primary"
+            className="hidden md:flex items-center gap-6 text-xs text-muted md:absolute md:left-1/2 md:-translate-x-1/2"
+          >
+            <a href="#how-it-works" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
+              Features
+            </a>
+            <a href="#pricing" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
+              Pricing
+            </a>
+            <a href="#faq" className="hover:text-ink transition-colors py-1.5 px-1 whitespace-nowrap">
+              FAQ
+            </a>
+          </nav>
 
           <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
             <Link
@@ -318,7 +336,7 @@ export function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main className="relative z-10 flex-1">
         {/* Centered Editorial Hero */}
         <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 pt-12 pb-10 sm:pt-20 sm:pb-14 text-center space-y-6">
           <h1
@@ -340,7 +358,7 @@ export function LandingPage() {
           >
             <Link
               href="/signup"
-              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium"
+              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium shadow-[0_1px_2px_rgba(9,9,11,0.18),inset_0_1px_0_rgba(255,255,255,0.14)]"
             >
               Create free workspace
             </Link>
@@ -1030,7 +1048,7 @@ export function LandingPage() {
       </main>
 
       {/* Structured SaaS Footer */}
-      <footer className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+      <footer className="relative z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-12 space-y-10">
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-8 text-xs">
             <div className="col-span-2 sm:col-span-6 space-y-2.5">
