@@ -11,6 +11,7 @@ interface KpiCardProps {
   tone?: 'default' | 'good' | 'warning' | 'critical';
   trustNote?: string;
   onClick?: () => void;
+  className?: string;
 }
 
 export function KpiCard({
@@ -21,6 +22,7 @@ export function KpiCard({
   tone = 'default',
   trustNote,
   onClick,
+  className,
 }: KpiCardProps) {
   const toneClass =
     tone === 'critical'
@@ -35,7 +37,10 @@ export function KpiCard({
     <button
       type="button"
       onClick={onClick}
-      className="pressable text-left p-5 rounded-xl bg-surface border border-line hover:border-ink/25 w-full overflow-hidden"
+      className={cn(
+        'pressable text-left p-4 sm:p-5 rounded-xl bg-surface border border-line hover:border-ink/25 w-full overflow-hidden',
+        className,
+      )}
     >
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
         <span className="truncate">{label}</span>

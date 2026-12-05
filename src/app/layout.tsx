@@ -56,10 +56,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${instrumentSans.variable} ${newsreader.variable}`}>
-      <body className="font-sans min-h-[100dvh] bg-canvas text-ink">
+      <body className="font-sans min-h-[100svh] bg-canvas text-ink">
         {children}
         <Toaster
           position="top-center"
+          mobileOffset={{ top: 'max(16px, env(safe-area-inset-top))' }}
           toastOptions={{
             className: 'bg-ink text-canvas border border-line text-xs rounded-xl',
           }}

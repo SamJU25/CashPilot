@@ -26,8 +26,11 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
-    overscroll-behavior: none;
     scrollbar-gutter: stable;
+  }
+
+  html:has(.cp-app-shell) {
+    overscroll-behavior: none;
   }
 
   body {
@@ -43,7 +46,8 @@
 
   button,
   [role='button'],
-  [role='tab'] {
+  [role='tab'],
+  a.pressable {
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
@@ -360,7 +364,9 @@
   }
 
   [data-stage],
-  [data-stage] * {
+  [data-stage] *,
+  [aria-expanded] svg {
     transform: none !important;
+    transition: none !important;
   }
 }

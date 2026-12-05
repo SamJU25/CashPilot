@@ -39,23 +39,24 @@ const FAQ_ITEMS = [
   },
 ];
 
-const CHART_W = 460;
-const CHART_H = 180;
-const PAD_X = 48;
-const PAD_RIGHT = 16;
+const CHART_W = 360;
+const CHART_H = 160;
+const PAD_X = 62;
+const PAD_RIGHT = 14;
 const PAD_TOP = 18;
-const PAD_BOTTOM = 24;
+const PAD_BOTTOM = 28;
 const MIN_VAL = -10000;
 const MAX_VAL = 40000;
 
-// Natural, asymmetric paper-plane glide (organic sweeping drift — never a repetitive sine wave)
-function buildFlightPath(h: number): string {
+// Natural, asymmetric paper-plane glide (scales cleanly across 36px mobile rail & 120px desktop corridor)
+function buildFlightPath(w: number, h: number): string {
+  const x = (ratio: number) => (ratio * w).toFixed(1);
   const y = (ratio: number) => (ratio * h).toFixed(1);
   return (
-    `M 64 ${y(0.01)} ` +
-    `C 34 ${y(0.14)}, 22 ${y(0.24)}, 38 ${y(0.38)} ` +
-    `C 56 ${y(0.52)}, 96 ${y(0.58)}, 88 ${y(0.74)} ` +
-    `C 82 ${y(0.86)}, 62 ${y(0.93)}, 56 ${y(0.99)}`
+    `M ${x(0.533)} ${y(0.01)} ` +
+    `C ${x(0.283)} ${y(0.14)}, ${x(0.183)} ${y(0.24)}, ${x(0.317)} ${y(0.38)} ` +
+    `C ${x(0.467)} ${y(0.52)}, ${x(0.8)} ${y(0.58)}, ${x(0.733)} ${y(0.74)} ` +
+    `C ${x(0.683)} ${y(0.86)}, ${x(0.517)} ${y(0.93)}, ${x(0.467)} ${y(0.99)}`
   );
 }
 
@@ -103,7 +104,7 @@ export function LandingPage() {
   const pathRef = useRef<SVGPathElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
   const shadowRef = useRef<HTMLDivElement>(null);
-  const [corridorH, setCorridorH] = useState(1400);
+  const [corridorSize, setCorridorSize] = useState({ w: 120, h: 1400 });
   const [visibleStages, setVisibleStages] = useState<Record<number, boolean>>({ 0: true });
   const stageRefs = useRef<(HTMLElement | null)[]>([]);
 
@@ -128,11 +129,15 @@ export function LandingPage() {
     return () => obs.disconnect();
   }, []);
 
-  // Measure center flight corridor height so SVG path is 1:1 CSS pixels (zero contrail lag, exact tangent!)
+  // Measure flight corridor size so SVG path stays 1:1 CSS pixels on both mobile & desktop
   useEffect(() => {
     function measure() {
-      const h = corridorRef.current?.clientHeight;
-      if (h && h > 200) setCorridorH(h);
+      const rect = corridorRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 10 && rect.height > 200) {
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        setCorridorSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
     }
     measure();
     window.addEventListener('resize', measure, { passive: true });
@@ -163,7 +168,7 @@ export function LandingPage() {
       path.style.strokeDasharray = `${totalLen}`;
       path.style.strokeDashoffset = `${Math.max(0, totalLen * (1 - p))}`;
 
-      const enterT = smoothstep(0.01, 0.09, p);
+      const enterT = smoothstep(0.0, 0.06, p);
       const exitT = 1 - smoothstep(0.9, 0.99, p);
       const vis = enterT * exitT;
       const airBuoyancy = Math.sin(p * Math.PI * 6) * 0.035;
@@ -235,7 +240,7 @@ export function LandingPage() {
       window.removeEventListener('resize', onViewportChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [corridorH]);
+  }, [corridorSize]);
 
   // Smooth SVG curve morphing on Stage 2 toggle
   useEffect(() => {
@@ -281,31 +286,37 @@ export function LandingPage() {
   const s2Visible = Boolean(visibleStages[1]);
   const s3Visible = Boolean(visibleStages[2]);
   const s4Visible = Boolean(visibleStages[3]);
-  const flightPathD = buildFlightPath(corridorH);
+  const flightPathD = buildFlightPath(corridorSize.w, corridorSize.h);
 
   const cardSurfaceClass =
     'rounded-2xl bg-surface border border-line shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_28px_rgba(0,0,0,0.04)] overflow-hidden';
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink flex flex-col">
+    <div className="min-h-[100svh] bg-canvas text-ink flex flex-col">
       {/* Solid Sticky Top Bar (zero bleed-through smudge) */}
-      <header className="sticky top-0 z-30 bg-surface border-b border-line">
-        <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0">
+      <header className="sticky top-0 z-30 bg-surface border-b border-line pt-[env(safe-area-inset-top)]">
+        <div className="w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
+          <Link href="/" className="flex items-center gap-2 shrink-0 py-1.5">
             <BrandMark />
-            <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
+            <span className="text-sm font-semibold text-ink">CashPilot</span>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3 text-xs">
+          <div className="flex items-center gap-1.5 sm:gap-3 text-xs shrink-0">
+            <a
+              href="#pricing"
+              className="pressable inline-flex items-center px-2.5 py-2 rounded-lg text-ink-2 hover:text-ink font-medium whitespace-nowrap"
+            >
+              Plans
+            </a>
             <Link
               href="/login"
-              className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+              className="pressable inline-flex items-center px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="pressable px-3.5 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+              className="pressable inline-flex items-center px-3 sm:px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
             >
               Get started
             </Link>
@@ -315,7 +326,7 @@ export function LandingPage() {
 
       <main className="flex-1">
         {/* Centered Editorial Hero */}
-        <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 pt-14 pb-10 sm:pt-20 sm:pb-14 text-center space-y-6">
+        <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 pt-12 pb-10 sm:pt-20 sm:pb-14 text-center space-y-6">
           <h1
             className="animate-fade-up font-serif text-4xl sm:text-[3.25rem] font-normal tracking-[-0.025em] text-ink leading-[1.08]"
             style={{ animationDelay: '0ms' }}
@@ -330,18 +341,18 @@ export function LandingPage() {
             bank password.
           </p>
           <div
-            className="animate-fade-up flex flex-wrap items-center justify-center gap-3 pt-2 text-xs"
+            className="animate-fade-up flex flex-wrap items-center justify-center gap-3 pt-2 text-xs sm:text-[13px]"
             style={{ animationDelay: '70ms' }}
           >
             <Link
               href="/signup"
-              className="pressable px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium"
+              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium"
             >
               Create free workspace
             </Link>
             <Link
               href="/login"
-              className="pressable px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
+              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
             >
               Sign in
             </Link>
@@ -361,22 +372,22 @@ export function LandingPage() {
         {/* Full-width hairline divider */}
         <div className="border-t border-line" />
 
-        {/* Center Paper-Plane Flight Corridor + Alternating Left/Right Milestones */}
+        {/* Paper-Plane Flight Corridor (left rail on mobile, center column on md+) + 4 Milestones */}
         <div
           id="how-it-works"
           ref={trackRef}
-          className="scroll-mt-16 relative w-full max-w-5xl mx-auto px-5 sm:px-8 pt-12 pb-20 sm:pt-14 sm:pb-24"
+          className="scroll-mt-16 relative w-full max-w-5xl mx-auto pl-11 pr-4 sm:pr-8 md:px-8 pt-10 pb-16 sm:pt-14 sm:pb-24"
         >
-          {/* Desktop Center S-Curve Flight Path & Origami Paper Plane (1:1 CSS px) */}
+          {/* S-Curve Flight Path & Origami Paper Plane (1:1 CSS px) */}
           <div
             ref={corridorRef}
             aria-hidden="true"
-            className="hidden md:block pointer-events-none absolute inset-y-8 left-1/2 -translate-x-1/2 w-[120px] z-10"
+            className="pointer-events-none absolute inset-y-6 left-1.5 md:inset-y-8 md:left-1/2 md:-translate-x-1/2 w-[36px] md:w-[120px] z-10"
           >
             <svg
-              viewBox={`0 0 120 ${corridorH}`}
-              width={120}
-              height={corridorH}
+              viewBox={`0 0 ${corridorSize.w} ${corridorSize.h}`}
+              width={corridorSize.w}
+              height={corridorSize.h}
               className="w-full h-full overflow-visible"
             >
               <defs>
@@ -389,8 +400,8 @@ export function LandingPage() {
                     stroke="white"
                     strokeWidth="6"
                     strokeLinecap="round"
-                    strokeDasharray="1500"
-                    strokeDashoffset="1500"
+                    strokeDasharray={Math.ceil(corridorSize.h * 1.35)}
+                    strokeDashoffset={Math.ceil(corridorSize.h * 1.35)}
                   />
                 </mask>
               </defs>
@@ -418,7 +429,7 @@ export function LandingPage() {
               }}
               className="absolute will-change-transform"
             >
-              <svg width="42" height="42" viewBox="-22 -22 44 44" className="overflow-visible">
+              <svg viewBox="-22 -22 44 44" className="w-[30px] h-[30px] md:w-[42px] md:h-[42px] overflow-visible">
                 <path d="M 19 0 L -15 -12 L -7 0 L -15 12 Z" fill="var(--text-primary)" />
               </svg>
             </div>
@@ -434,10 +445,8 @@ export function LandingPage() {
               className="absolute will-change-transform"
             >
               <svg
-                width="42"
-                height="42"
                 viewBox="-22 -22 44 44"
-                className="overflow-visible"
+                className="w-[30px] h-[30px] md:w-[42px] md:h-[42px] overflow-visible"
               >
                 {/* Upper swept wing */}
                 <path
@@ -471,7 +480,7 @@ export function LandingPage() {
           </div>
 
           {/* 4 Alternating Chapters */}
-          <div className="space-y-24 md:space-y-32">
+          <div className="space-y-16 md:space-y-32">
             {/* STAGE 1: Left Copy · Right Dot-Grid Visual */}
             <article
               ref={(el) => {
@@ -500,17 +509,17 @@ export function LandingPage() {
               <div className="hidden md:block" />
 
               <div className={cn(cardSurfaceClass, 'md:ml-4 text-xs')}>
-                <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-line bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
                   <span className="font-medium text-ink">city_bank_march.csv</span>
                   <span className="inline-flex items-center gap-1 text-good font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                     Balances match
                   </span>
                 </div>
-                <div className="p-5 dot-grid space-y-2.5">
+                <div className="p-4 sm:p-5 dot-grid space-y-2.5">
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
+                      'p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '40ms', transitionTimingFunction: 'var(--ease-out)' }}
@@ -519,11 +528,11 @@ export function LandingPage() {
                       <div className="font-medium text-ink">Stripe Payout</div>
                       <div className="text-[11px] text-muted mt-0.5">Sales · 2026-03-14</div>
                     </div>
-                    <span className="tabular font-medium text-good">+$11,200</span>
+                    <span className="tabular font-medium text-good shrink-0">+$11,200</span>
                   </div>
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
+                      'p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '70ms', transitionTimingFunction: 'var(--ease-out)' }}
@@ -531,28 +540,28 @@ export function LandingPage() {
                     <div>
                       <div className="font-medium text-ink">
                         Transfer to Payroll
-                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[10px] text-muted font-normal">
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[11px] text-muted font-normal">
                           Paired
                         </span>
                       </div>
                       <div className="text-[11px] text-muted mt-0.5">Excluded from revenue</div>
                     </div>
-                    <span className="tabular text-muted">-$5,000</span>
+                    <span className="tabular text-muted shrink-0">-$5,000</span>
                   </div>
                   <div
                     className={cn(
-                      'p-3.5 rounded-xl bg-surface/80 border border-line flex items-center justify-between transition-[opacity,transform] duration-[240ms]',
+                      'p-3 sm:p-3.5 rounded-xl bg-surface/80 border border-line flex items-center justify-between gap-2 transition-[opacity,transform] duration-[240ms]',
                       s1Visible ? 'opacity-55 translate-y-0' : 'opacity-0 translate-y-2',
                     )}
                     style={{ transitionDelay: '95ms', transitionTimingFunction: 'var(--ease-out)' }}
                   >
                     <div className="font-medium text-ink">
                       AWS Cloud
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[10px] text-muted font-normal">
+                      <span className="ml-2 px-1.5 py-0.5 rounded bg-subtle text-[11px] text-muted font-normal">
                         Duplicate skipped
                       </span>
                     </div>
-                    <span className="tabular text-muted">-$640</span>
+                    <span className="tabular text-muted shrink-0">-$640</span>
                   </div>
                 </div>
               </div>
@@ -574,7 +583,7 @@ export function LandingPage() {
               style={{ transitionTimingFunction: 'var(--ease-out)' }}
             >
               <div className={cn(cardSurfaceClass, 'order-2 md:order-1 md:mr-4 text-xs')}>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-line bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
@@ -590,7 +599,7 @@ export function LandingPage() {
                     type="button"
                     onClick={() => setCollected((v) => !v)}
                     className={cn(
-                      'pressable inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors',
+                      'pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium',
                       collected
                         ? 'border-good/40 bg-good/10 text-good'
                         : 'border-line bg-canvas text-ink hover:border-ink/35',
@@ -608,8 +617,8 @@ export function LandingPage() {
                   </button>
                 </div>
 
-                <div className="p-5 dot-grid">
-                  <div className="rounded-xl bg-surface border border-line p-3.5">
+                <div className="p-4 sm:p-5 dot-grid">
+                  <div className="rounded-xl bg-surface border border-line p-3 sm:p-3.5">
                     <svg
                       viewBox={`0 0 ${CHART_W} ${CHART_H}`}
                       className="w-full h-auto select-none"
@@ -651,10 +660,10 @@ export function LandingPage() {
                         <text
                           key={t.label}
                           x={PAD_X - 7}
-                          y={t.y + 3.5}
+                          y={t.y + 4}
                           textAnchor="end"
                           fill={t.color}
-                          fontSize="10.5"
+                          className="text-[14px] md:text-[11px]"
                         >
                           {t.label}
                         </text>
@@ -700,7 +709,7 @@ export function LandingPage() {
                                 y={CHART_H - 4}
                                 textAnchor="middle"
                                 fill="var(--text-muted)"
-                                fontSize="10.5"
+                                className="text-[14px] md:text-[11px]"
                               >
                                 {WEEK_LABELS[i]}
                               </text>
@@ -755,19 +764,19 @@ export function LandingPage() {
               <div className="hidden md:block" />
 
               <div className={cn(cardSurfaceClass, 'md:ml-4 text-xs')}>
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-line bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
                   <span className="font-medium text-ink">Upcoming &amp; overdue</span>
                   <span className="text-muted">Synced to forecast</span>
                 </div>
-                <div className="p-5 dot-grid space-y-2.5">
-                  <div className="p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between">
+                <div className="p-4 sm:p-5 dot-grid space-y-2.5">
+                  <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
                     <div>
                       <div className="font-medium text-ink">Team Payroll</div>
                       <div className="text-[11px] text-muted mt-0.5">Monthly · Due in 14 days</div>
                     </div>
-                    <span className="tabular font-medium text-ink">-$9,500</span>
+                    <span className="tabular font-medium text-ink shrink-0">-$9,500</span>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
+                  <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
                     <div>
                       <div className="font-medium text-ink">AWS Cloud (detected)</div>
                       <div className="text-[11px] text-muted mt-0.5">Recurring · $640/mo</div>
@@ -778,7 +787,7 @@ export function LandingPage() {
                         aria-pressed={true}
                         title="Click to reset preview"
                         onClick={() => setAwsAdded(false)}
-                        className="pressable inline-flex items-center gap-1 text-good font-medium shrink-0 hover:opacity-80"
+                        className="pressable inline-flex items-center gap-1 py-2 px-1 text-good font-medium shrink-0 hover:opacity-80"
                       >
                         <Check className="w-3.5 h-3.5" strokeWidth={2} />
                         Added
@@ -788,18 +797,18 @@ export function LandingPage() {
                         type="button"
                         aria-pressed={false}
                         onClick={() => setAwsAdded(true)}
-                        className="pressable px-2.5 py-1 rounded-lg bg-ink text-canvas font-medium shrink-0"
+                        className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0"
                       >
                         Add to forecast
                       </button>
                     )}
                   </div>
-                  <div className="p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between">
+                  <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
                     <div>
                       <div className="font-medium text-ink">Acme Retail · INV-1042</div>
                       <div className="text-[11px] text-critical mt-0.5">Overdue by 12 days</div>
                     </div>
-                    <span className="tabular font-medium text-good">+$14,000</span>
+                    <span className="tabular font-medium text-good shrink-0">+$14,000</span>
                   </div>
                 </div>
               </div>
@@ -820,11 +829,11 @@ export function LandingPage() {
               style={{ transitionTimingFunction: 'var(--ease-out)' }}
             >
               <div className={cn(cardSurfaceClass, 'order-2 md:order-1 md:mr-4 text-xs')}>
-                <div className="flex items-center justify-between px-5 py-3.5 border-b border-line bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-line bg-surface">
                   <span className="font-medium text-ink">Ask CashPilot</span>
                   <span className="text-muted">1-click actions</span>
                 </div>
-                <div className="p-5 dot-grid space-y-3">
+                <div className="p-4 sm:p-5 dot-grid space-y-3">
                   <div
                     className={cn(
                       'flex justify-end transition-[opacity,transform] duration-[240ms]',
@@ -863,7 +872,7 @@ export function LandingPage() {
                           aria-pressed={true}
                           title="Click to reset preview"
                           onClick={() => setRentSaved(false)}
-                          className="pressable inline-flex items-center gap-1 text-good font-medium hover:opacity-80"
+                          className="pressable inline-flex items-center gap-1 py-2 px-1 text-good font-medium hover:opacity-80"
                         >
                           <Check className="w-3.5 h-3.5" strokeWidth={2} />
                           Saved to workspace
@@ -873,7 +882,7 @@ export function LandingPage() {
                           type="button"
                           aria-pressed={false}
                           onClick={() => setRentSaved(true)}
-                          className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+                          className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium"
                         >
                           Confirm &amp; Save
                         </button>
@@ -901,7 +910,7 @@ export function LandingPage() {
 
         {/* Clean Editorial Plans */}
         <div id="pricing" className="scroll-mt-16 border-t border-line">
-          <section className="w-full max-w-4xl mx-auto px-5 sm:px-8 py-16 space-y-8">
+          <section className="w-full max-w-4xl mx-auto px-5 sm:px-8 py-14 sm:py-16 space-y-8">
             <div className="text-center space-y-2">
               <div className="text-xs font-medium text-muted">Plans</div>
               <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
@@ -909,7 +918,7 @@ export function LandingPage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
               <div className="rounded-2xl bg-surface border border-line p-6 flex flex-col justify-between space-y-6">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -919,7 +928,7 @@ export function LandingPage() {
                   <p className="text-ink-2 leading-relaxed">
                     Core cash flow planning and tracking for self-funded businesses.
                   </p>
-                  <ul className="space-y-1.5 text-muted pt-1">
+                  <ul className="space-y-2 text-xs sm:text-[13px] text-muted pt-1">
                     <li>· CSV &amp; digital PDF statement import</li>
                     <li>· 4 to 26-week forecast &amp; scenario testing</li>
                     <li>· Bills, overdue invoices &amp; loan rate check</li>
@@ -928,7 +937,7 @@ export function LandingPage() {
                 </div>
                 <Link
                   href="/signup"
-                  className="pressable block w-full text-center py-2.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+                  className="pressable inline-flex items-center justify-center w-full min-h-[44px] text-center py-2.5 rounded-lg border border-line bg-canvas text-ink text-xs sm:text-[13px] font-medium hover:border-ink/30"
                 >
                   Create free workspace
                 </Link>
@@ -945,7 +954,7 @@ export function LandingPage() {
                   <p className="text-ink-2 leading-relaxed">
                     Full AI financial assistant included, with pay-as-you-go top-ups when you need extra runway.
                   </p>
-                  <ul className="space-y-1.5 text-muted pt-1">
+                  <ul className="space-y-2 text-xs sm:text-[13px] text-muted pt-1">
                     <li>· Everything in Free</li>
                     <li>· Full AI assistant (~550 questions/mo · 3M tokens)</li>
                     <li>· Pay-as-you-go +2M token packs ($3, never expire)</li>
@@ -954,7 +963,7 @@ export function LandingPage() {
                 </div>
                 <Link
                   href="/signup"
-                  className="pressable block w-full text-center py-2.5 rounded-lg bg-ink text-canvas font-medium"
+                  className="pressable inline-flex items-center justify-center w-full min-h-[44px] text-center py-2.5 rounded-lg bg-ink text-canvas text-xs sm:text-[13px] font-medium"
                 >
                   Start with Pro
                 </Link>
@@ -965,7 +974,7 @@ export function LandingPage() {
 
         {/* Clean Editorial FAQ */}
         <div id="faq" className="scroll-mt-16 border-t border-line">
-          <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-16 space-y-8">
+          <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-16 space-y-8">
             <div className="text-center space-y-2">
               <div className="text-xs font-medium text-muted">Questions</div>
               <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
@@ -982,7 +991,7 @@ export function LandingPage() {
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 transition-colors"
+                      className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-canvas/60 active:bg-canvas/80 transition-colors"
                     >
                       <span className="text-[13px] font-medium text-ink leading-snug">
                         {item.q}
@@ -1011,20 +1020,20 @@ export function LandingPage() {
 
         {/* Clean Final CTA */}
         <div className="border-t border-line">
-          <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-16 text-center space-y-5">
+          <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-16 text-center space-y-5">
             <h2 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-ink">
               Start with a statement or sample data.
             </h2>
-            <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs sm:text-[13px]">
               <Link
                 href="/signup"
-                className="pressable px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium"
+                className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium"
               >
                 Get started free
               </Link>
               <Link
                 href="/apr-checker"
-                className="pressable px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
+                className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
               >
                 Check a loan rate
               </Link>
@@ -1034,13 +1043,13 @@ export function LandingPage() {
       </main>
 
       {/* Structured SaaS Footer */}
-      <footer className="border-t border-line bg-surface">
+      <footer className="border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-12 space-y-10">
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-8 text-xs">
             <div className="col-span-2 sm:col-span-6 space-y-2.5">
               <Link href="/" className="inline-flex items-center gap-2">
                 <BrandMark />
-                <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
+                <span className="text-sm font-semibold text-ink">CashPilot</span>
               </Link>
               <p className="text-muted max-w-[240px] leading-relaxed">
                 Cash flow planning for businesses.
@@ -1049,29 +1058,29 @@ export function LandingPage() {
 
             <div className="sm:col-span-3 space-y-2.5">
               <div className="font-medium text-ink">Product</div>
-              <ul className="space-y-2 text-muted">
+              <ul className="space-y-0.5 text-muted">
                 <li>
-                  <a href="#how-it-works" className="hover:text-ink transition-colors">
+                  <a href="#how-it-works" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Statement import
                   </a>
                 </li>
                 <li>
-                  <a href="#preview" className="hover:text-ink transition-colors">
+                  <a href="#preview" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Cash flow forecast
                   </a>
                 </li>
                 <li>
-                  <a href="#pricing" className="hover:text-ink transition-colors">
+                  <a href="#pricing" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Plans &amp; pricing
                   </a>
                 </li>
                 <li>
-                  <a href="#faq" className="hover:text-ink transition-colors">
+                  <a href="#faq" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Common questions
                   </a>
                 </li>
                 <li>
-                  <Link href="/apr-checker" className="hover:text-ink transition-colors">
+                  <Link href="/apr-checker" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Loan rate check
                   </Link>
                 </li>
@@ -1080,24 +1089,24 @@ export function LandingPage() {
 
             <div className="sm:col-span-3 space-y-2.5">
               <div className="font-medium text-ink">Account</div>
-              <ul className="space-y-2 text-muted">
+              <ul className="space-y-0.5 text-muted">
                 <li>
-                  <Link href="/signup" className="hover:text-ink transition-colors">
+                  <Link href="/signup" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Create workspace
                   </Link>
                 </li>
                 <li>
-                  <Link href="/login" className="hover:text-ink transition-colors">
+                  <Link href="/login" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Sign in
                   </Link>
                 </li>
                 <li>
-                  <Link href="/privacy" className="hover:text-ink transition-colors">
+                  <Link href="/privacy" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Privacy Policy
                   </Link>
                 </li>
                 <li>
-                  <Link href="/terms" className="hover:text-ink transition-colors">
+                  <Link href="/terms" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                     Terms of Service
                   </Link>
                 </li>
@@ -1108,10 +1117,10 @@ export function LandingPage() {
           <div className="pt-6 border-t border-line flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
             <span>© {new Date().getFullYear()} CashPilot. All rights reserved.</span>
             <div className="flex items-center gap-4">
-              <Link href="/privacy" className="hover:text-ink transition-colors">
+              <Link href="/privacy" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                 Privacy
               </Link>
-              <Link href="/terms" className="hover:text-ink transition-colors">
+              <Link href="/terms" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
                 Terms
               </Link>
             </div>

@@ -18,10 +18,10 @@ export default function PublicAprCheckerPage() {
   const [currency, setCurrency] = useState('USD');
 
   return (
-    <main className="relative min-h-[100dvh] flex items-center justify-center px-6 py-16 bg-canvas">
+    <main className="relative min-h-[100svh] flex items-center justify-center px-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] py-16 bg-canvas">
       <Link
         href="/"
-        className="absolute top-5 left-5 sm:top-7 sm:left-8 inline-flex items-center gap-1 text-xs text-muted hover:text-ink transition-colors"
+        className="pressable absolute top-[max(1rem,env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] sm:top-7 sm:left-8 inline-flex items-center gap-1 py-2 px-1 text-xs text-muted hover:text-ink"
       >
         <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
         Back

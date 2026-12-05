@@ -170,21 +170,21 @@ export function CashFlowView({
   return (
     <div className="space-y-6">
       {/* 1-Line Deterministic Daily Brief */}
-      <div className="px-5 py-3.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-sm">
+      <div className="px-4 sm:px-5 py-3.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="leading-snug text-ink">{forecast.daily_brief}</p>
         {forecast.status_tone !== 'good' && overdueInvoices.length > 0 && (
           <button
             type="button"
             onClick={() => (onNavigateBills ? onNavigateBills('ar') : onNavigateTab('bills'))}
-            className="shrink-0 text-xs font-medium text-accent hover:underline"
+            className="pressable shrink-0 py-1.5 -my-1 text-xs font-medium text-accent hover:underline"
           >
             Chase overdue invoices
           </button>
         )}
       </div>
 
-      {/* 3 Fluid KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* 3 Fluid KPI Cards (compact 1+2 layout on mobile so chart stays visible above fold) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
         <KpiCard
           label="Cash today"
           amount={forecast.cash_today}
@@ -192,6 +192,7 @@ export function CashFlowView({
           sublabel={`Across ${pluralize(accounts.length, 'account')}`}
           trustNote={warningCount > 0 ? `${pluralize(warningCount, 'item')} to review` : undefined}
           onClick={() => onNavigateTab('accounts')}
+          className="col-span-2 md:col-span-1"
         />
         <KpiCard
           label={`Lowest over ${Math.round(horizonDays / 7)} weeks`}
@@ -271,7 +272,7 @@ export function CashFlowView({
                   setAddMonthly('');
                   setSpendCutPct(0);
                 }}
-                className="text-muted hover:text-ink"
+                className="pressable px-2 py-2 text-muted hover:text-ink"
               >
                 Reset
               </button>
@@ -288,7 +289,7 @@ export function CashFlowView({
                   aria-pressed={horizonDays === opt.days}
                   onClick={() => setHorizonDays(opt.days)}
                   className={cn(
-                    'pressable px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                    'pressable px-3 py-1.5 rounded-md text-xs font-medium',
                     horizonDays === opt.days
                       ? 'bg-surface text-ink shadow-sm'
                       : 'text-muted hover:text-ink',
@@ -301,7 +302,7 @@ export function CashFlowView({
             <button
               type="button"
               onClick={() => setShowScenario((v) => !v)}
-              className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium"
+              className="pressable px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium"
             >
               {showScenario ? 'Hide scenario' : 'Test a scenario'}
             </button>
@@ -348,7 +349,7 @@ export function CashFlowView({
                         <Money amount={-Math.abs(Number(pt.outflows) || 0)} currency={currency} />
                       </div>
                       {pt.events && (
-                        <div className="text-muted pt-1 border-t border-line max-w-[240px] break-words">
+                        <div className="text-muted pt-1 border-t border-line max-w-[200px] sm:max-w-[240px] break-words">
                           {pt.events}
                         </div>
                       )}
@@ -430,15 +431,15 @@ export function CashFlowView({
               {forecast.open_invoices.length === 0 ? (
                 <div className="text-muted">No open invoices to simulate</div>
               ) : (
-                <div className="space-y-1 max-h-28 overflow-y-auto scroll-contain">
+                <div className="space-y-0.5 max-h-36 overflow-y-auto scroll-contain">
                   {forecast.open_invoices.map((inv) => (
-                    <label key={inv.id} className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span className="truncate flex items-center gap-1.5">
+                    <label key={inv.id} className="flex items-center justify-between gap-2 py-1.5 cursor-pointer select-none">
+                      <span className="truncate flex items-center gap-2">
                         <input
                           type="checkbox"
                           checked={collectIds.includes(inv.id)}
                           onChange={() => toggleInvoice(inv.id)}
-                          className="accent-accent"
+                          className="accent-accent w-4 h-4 shrink-0"
                         />
                         <span className="truncate">{inv.customer_name}</span>
                       </span>
@@ -453,21 +454,56 @@ export function CashFlowView({
         </div>
       </div>
 
-      {/* Collapsible 13-Week Breakdown Table (Exact Opening + Inflows - Outflows = Closing) */}
+      {/* Collapsible 13-Week Breakdown (Mobile stacked cards + Desktop 5-col table) */}
       <div className="rounded-xl bg-surface border border-line overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-b border-line flex items-center justify-between">
           <h3 className="text-sm font-medium text-ink">Weekly breakdown</h3>
           <button
             type="button"
             onClick={() => setShowWeeklyTable((v) => !v)}
-            className="pressable transition-colors text-xs text-muted hover:text-ink"
+            className="pressable px-2.5 py-2 -mr-2 text-xs text-muted hover:text-ink"
           >
             {showWeeklyTable ? 'Collapse' : 'Expand'}
           </button>
         </div>
         <div className="cp-collapse" data-open={showWeeklyTable ? 'true' : 'false'}>
           <div className="cp-collapse-inner">
-            <div className="overflow-x-auto">
+            <div className="sm:hidden divide-y divide-line text-xs">
+              {activeCurve.weeks.map((wk) => {
+                const closingNum = Number(wk.closing);
+                const closingTone =
+                  closingNum < 0
+                    ? 'text-critical'
+                    : closingNum < safetyBuffer
+                      ? 'text-warning'
+                      : 'text-ink';
+                return (
+                  <div key={wk.week_number} className="px-4 py-3 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-medium text-ink">Wk {wk.week_number}</span>{' '}
+                        <span className="text-muted">· {formatDateRange(wk.start_date, wk.end_date)}</span>
+                      </div>
+                      <div className={cn('font-medium tabular', closingTone)}>
+                        End: <Money amount={wk.closing} currency={currency} decimals={false} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px] text-muted tabular">
+                      <div>
+                        Start <Money amount={wk.opening} currency={currency} decimals={false} />
+                      </div>
+                      <div className="text-good text-center">
+                        In <Money amount={wk.inflows} currency={currency} signed decimals={false} />
+                      </div>
+                      <div className="text-right">
+                        Out <Money amount={-Math.abs(Number(wk.outflows) || 0)} currency={currency} decimals={false} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[560px] text-xs">
               <thead>
                 <tr className="border-b border-line text-muted">

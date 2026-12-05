@@ -271,6 +271,35 @@ export function AssistantPanel({
   const inFlightSessionIdRef = useRef<string | null>(null);
   const hydratedKeyRef = useRef<string | null>(null);
   const savingIdsRef = useRef<Set<string>>(new Set());
+  const [viewportH, setViewportH] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') {
+      setViewportH(null);
+      return;
+    }
+    const mobileQuery = window.matchMedia('(max-width: 639px)');
+    const prevOverflow = document.body.style.overflow;
+    if (mobileQuery.matches) {
+      document.body.style.overflow = 'hidden';
+    }
+    const vv = window.visualViewport;
+    function syncViewport() {
+      if (mobileQuery.matches && vv) {
+        setViewportH(Math.round(vv.height));
+      } else {
+        setViewportH(null);
+      }
+    }
+    syncViewport();
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+    };
+  }, [open]);
 
   // Hydrate saved sessions scoped by userId+orgId & clear any stale 'saving' deadlock
   useEffect(() => {
@@ -556,66 +585,81 @@ export function AssistantPanel({
   }
 
   return (
-    <div
-      style={{ bottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
-      className="fixed right-4 sm:right-5 z-30 flex flex-col items-end"
-    >
+    <>
+      {open && (
+        <div
+          aria-hidden="true"
+          onClick={() => onOpenChange(false)}
+          className="sm:hidden fixed inset-0 z-40 bg-black/30"
+        />
+      )}
+      <div
+        style={{
+          bottom: open ? 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' : 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+          right: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        }}
+        className="fixed sm:!bottom-5 sm:!right-5 z-40 flex flex-col items-end"
+      >
       {open ? (
         <section
           aria-label="CashPilot assistant"
           data-instant={instantOpen ? 'true' : 'false'}
           style={{
             boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
+            ...(viewportH ? { maxHeight: `${Math.max(280, viewportH - 20)}px` } : {}),
           }}
-          className="cp-assistant-panel w-[calc(100vw-32px)] sm:w-[360px] h-[460px] max-h-[calc(100dvh-96px)] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom-right"
+          className="cp-assistant-panel w-[calc(100vw-24px)] sm:w-[360px] h-[min(480px,calc(100dvh-88px))] sm:h-[460px] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom-right"
         >
           {/* Compact Messenger-style Header */}
-          <div className="px-4 py-3 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BrandMark className="rounded-lg" />
-              <div className="min-w-0">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <BrandMark className="rounded-lg shrink-0" />
+              <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-semibold text-ink leading-tight truncate">
                   {showHistory ? 'Chat history' : 'CashPilot'}
                 </div>
                 <button
                   type="button"
                   onClick={onOpenPlan}
-                  className="text-[11px] text-muted hover:text-ink truncate block text-left"
+                  className="inline-flex items-center gap-1.5 max-w-full py-0.5 text-[11px] text-muted hover:text-ink text-left"
                 >
-                  {orgName} · {planLabel} plan
+                  <span className="truncate min-w-0">{orgName}</span>
+                  <span className="px-1.5 py-0.2 rounded bg-subtle text-ink font-medium shrink-0">
+                    {planLabel}
+                  </span>
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
                 title="Chat history"
                 aria-label="Chat history"
-                className={`pressable p-1.5 rounded-lg ${
+                className={`pressable p-2 sm:p-1.5 rounded-lg ${
                   showHistory ? 'bg-subtle text-ink' : 'text-muted hover:text-ink hover:bg-subtle'
                 }`}
               >
-                <History className="w-[15px] h-[15px]" strokeWidth={1.5} />
+                <History className="w-4 h-4 sm:w-[15px] sm:h-[15px]" strokeWidth={1.5} />
               </button>
               <button
                 type="button"
                 onClick={startNewChat}
                 title="New chat"
                 aria-label="New chat"
-                className="pressable p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                className="pressable p-2 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
               >
-                <SquarePen className="w-[15px] h-[15px]" strokeWidth={1.5} />
+                <SquarePen className="w-4 h-4 sm:w-[15px] sm:h-[15px]" strokeWidth={1.5} />
               </button>
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
                 title="Close"
                 aria-label="Close chat"
-                className="pressable p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                className="pressable p-2 sm:p-1.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
               >
-                <X className="w-[15px] h-[15px]" strokeWidth={1.5} />
+                <X className="w-4 h-4 sm:w-[15px] sm:h-[15px]" strokeWidth={1.5} />
               </button>
             </div>
           </div>
@@ -833,13 +877,13 @@ export function AssistantPanel({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask a question"
-                className="flex-1 bg-transparent text-base md:text-xs outline-none py-1.5 text-ink"
+                className="flex-1 min-w-0 bg-transparent text-base md:text-xs outline-none py-1.5 text-ink"
               />
               {busy ? (
                 <button
                   type="button"
                   onClick={handleStop}
-                  className="pressable px-3 py-1.5 rounded-lg border border-line bg-surface text-ink text-xs font-medium"
+                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink text-xs font-medium"
                 >
                   Stop
                 </button>
@@ -847,7 +891,7 @@ export function AssistantPanel({
                 <button
                   type="submit"
                   disabled={!input.trim()}
-                  className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas text-xs font-medium disabled:opacity-40"
+                  className="pressable shrink-0 px-3 py-2 sm:py-1.5 rounded-lg bg-ink text-canvas text-xs font-medium disabled:opacity-40"
                 >
                   Send
                 </button>
@@ -865,12 +909,13 @@ export function AssistantPanel({
           style={{
             boxShadow: '0 6px 20px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08)',
           }}
-          className="pressable inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-ink text-canvas hover:opacity-90 text-[13px] font-medium"
+          className="pressable inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-ink text-canvas hover:opacity-90 text-[13px] font-medium"
         >
           <MessageSquare className="w-4 h-4 shrink-0" strokeWidth={1.6} />
           <span>Ask CashPilot</span>
         </button>
       )}
-    </div>
+      </div>
+    </>
   );
 }

@@ -30,10 +30,10 @@ import { AssistantPanel, clearChatStorage } from './assistant-panel';
 
 export type WorkspaceTab = 'cash' | 'transactions' | 'bills' | 'accounts';
 
-const TABS: { id: WorkspaceTab; label: string }[] = [
+const TABS: { id: WorkspaceTab; label: string; mobileLabel?: string }[] = [
   { id: 'cash', label: 'Cash flow' },
   { id: 'transactions', label: 'Transactions' },
-  { id: 'bills', label: 'Bills & invoices' },
+  { id: 'bills', label: 'Bills & invoices', mobileLabel: 'Bills' },
   { id: 'accounts', label: 'Accounts' },
 ];
 
@@ -224,20 +224,27 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
 
   const reviewCount = imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null).length;
   const hasSampleData = imports.some((b) => b.filename === 'sample_business_statement.csv');
+  const planLabel = org.has_byok_key
+    ? 'Own key'
+    : org.plan_tier === 'pro'
+      ? 'Pro'
+      : (org.topup_token_balance ?? 0) > 0
+        ? 'PAYG'
+        : 'Free';
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-canvas text-ink">
-      {/* Single Familiar Top Navigation Bar: Logo Left · Nav Center · Org Menu Right */}
-      <header className="sticky top-0 z-30 border-b border-line bg-surface shrink-0">
-        <div className="max-w-6xl mx-auto h-14 px-5 sm:px-8 flex items-center justify-between gap-4">
+    <div className="cp-app-shell min-h-[100dvh] flex flex-col bg-canvas text-ink">
+      {/* Single Familiar Top Navigation Bar: Logo Left · Nav Center · Plan + Org Menu Right */}
+      <header className="sticky top-0 z-30 border-b border-line bg-surface shrink-0 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-6xl mx-auto h-14 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand */}
           <button
             type="button"
             onClick={() => setTab('cash')}
-            className="flex items-center gap-2.5 shrink-0"
+            className="pressable flex items-center gap-2 sm:gap-2.5 py-2 -my-1 shrink-0"
           >
             <BrandMark />
-            <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
+            <span className="text-sm font-semibold text-ink">CashPilot</span>
           </button>
 
           {/* Center: Desktop Navigation */}
@@ -273,13 +280,24 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
             })}
           </nav>
 
-          {/* Right: Company Account Menu */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Plan Pill & Company Account Menu */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsFocus('plan');
+                setSettingsOpen(true);
+              }}
+              aria-label={`Plan: ${planLabel}. Open billing settings`}
+              className="pressable inline-flex items-center px-2.5 py-2 rounded-lg bg-subtle text-[11px] font-medium text-ink hover:bg-ink/10 shrink-0"
+            >
+              {planLabel}
+            </button>
             <Popover.Root open={orgMenuOpen} onOpenChange={setOrgMenuOpen}>
               <Popover.Trigger asChild>
                 <button
                   type="button"
-                  className="pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[160px]"
+                  className="pressable inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[128px] sm:max-w-[168px]"
                 >
                   <span className="truncate">{org.name}</span>
                   <ChevronDown
@@ -304,8 +322,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="font-medium text-ink truncate">{user.full_name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-subtle text-[10px] font-medium text-ink uppercase shrink-0">
-                          {org.has_byok_key ? 'Own key' : (org.plan_tier || 'free')}
+                        <span className="px-1.5 py-0.5 rounded bg-subtle text-[11px] font-medium text-ink shrink-0">
+                          {planLabel}
                         </span>
                       </div>
                       <div className="text-[11px] text-muted truncate">{user.email}</div>
@@ -336,8 +354,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                       Plan &amp; Billing
                     </span>
-                    <span className="text-[11px] text-muted capitalize">
-                      {org.has_byok_key ? 'Own key' : (org.plan_tier || 'free')}
+                    <span className="text-[11px] text-muted">
+                      {planLabel}
                     </span>
                   </button>
                   <button
@@ -379,11 +397,11 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           </div>
         </div>
 
-        {/* Mobile-only clean horizontal nav (zero vertical scrollbar) */}
+        {/* Mobile-only clean horizontal nav (fits 375px with zero clipping) */}
         <nav
           role="tablist"
           aria-label="Mobile workspace views"
-          className="flex md:hidden items-center gap-1 px-4 pb-2 overflow-x-auto overflow-y-hidden no-scrollbar"
+          className="flex md:hidden items-center justify-between sm:justify-start gap-1 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-1.5 overflow-x-auto overflow-y-hidden no-scrollbar"
         >
           {TABS.map((t) => {
             const active = tab === t.id;
@@ -395,11 +413,18 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  'pressable transition-colors duration-150 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
+                  'pressable min-h-[38px] px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5',
                   active ? 'bg-subtle text-ink' : 'text-muted hover:text-ink',
                 )}
               >
-                {t.label}
+                {t.mobileLabel ? (
+                  <>
+                    <span className="sm:hidden">{t.mobileLabel}</span>
+                    <span className="hidden sm:inline">{t.label}</span>
+                  </>
+                ) : (
+                  t.label
+                )}
                 {t.id === 'accounts' && reviewCount > 0 && (
                   <span className="px-1.5 rounded-full bg-warning/15 text-warning text-[11px] tabular">
                     {reviewCount}
@@ -414,7 +439,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       {/* Main Content */}
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 min-w-0">
-          <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-6 pb-28 space-y-6">
+          <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-5 sm:py-6 pb-[max(7rem,calc(6rem+env(safe-area-inset-bottom)))] space-y-6">
             <div className="cp-collapse" data-open={user.email_verified === false && !verifyBannerDismissed ? 'true' : 'false'}>
               <div className="cp-collapse-inner">
                 <div className="px-4 py-2.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -440,7 +465,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                           setResendingVerify(false);
                         }
                       }}
-                      className="pressable px-3 py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                      className="pressable px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
                     >
                       {resendingVerify ? 'Sending…' : 'Resend link'}
                     </button>
@@ -448,7 +473,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       type="button"
                       aria-label="Dismiss verification reminder"
                       onClick={() => setVerifyBannerDismissed(true)}
-                      className="pressable p-1 rounded text-muted hover:text-ink"
+                      className="pressable p-2 -mr-1 rounded-lg text-muted hover:text-ink"
                     >
                       <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
@@ -532,7 +557,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 </div>
 
                 <div className="rounded-xl bg-surface border border-line divide-y divide-line">
-                  <div className="p-6 space-y-4">
+                  <div className="p-4 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-ink">1. Upload your first statement</span>
                       <span className="text-muted">CSV or PDF</span>
@@ -552,7 +577,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     </button>
                   </div>
 
-                  <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div>
                       <div className="font-medium text-ink flex items-center gap-2">
                         <span>2. Add upcoming payroll or bills</span>
@@ -569,13 +594,13 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <button
                       type="button"
                       onClick={() => setTab('bills')}
-                      className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+                      className="pressable px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
                     >
                       Add bills
                     </button>
                   </div>
 
-                  <div className="p-6 flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle/40">
+                  <div className="p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 text-xs bg-subtle/40">
                     <div>
                       <div className="font-medium text-ink">
                         Want to explore first?
@@ -588,7 +613,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       type="button"
                       disabled={loadingSample}
                       onClick={() => void handleLoadSample()}
-                      className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                      className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                     >
                       {loadingSample ? 'Loading…' : 'Load sample business'}
                     </button>
@@ -640,15 +665,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           userId={user.id}
           orgId={org.id}
           orgName={org.name}
-          planLabel={
-            org.has_byok_key
-              ? 'Own key'
-              : org.plan_tier === 'pro'
-                ? 'Pro'
-                : (org.topup_token_balance ?? 0) > 0
-                  ? 'PAYG'
-                  : 'Free'
-          }
+          planLabel={planLabel}
           currency={org.base_currency}
           onNavigateTab={setTab}
           onOpenApr={() => setAprOpen(true)}
