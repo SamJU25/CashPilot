@@ -196,7 +196,18 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
 
     let cancelled = false;
     const isTopup = billingResult === 'topup_success';
-    const initialTopup = topupBalanceRef.current;
+    let initialTopup = topupBalanceRef.current;
+    if (isTopup) {
+      try {
+        const storedPreTopup = sessionStorage.getItem('cp_pre_topup_bal');
+        sessionStorage.removeItem('cp_pre_topup_bal');
+        if (storedPreTopup !== null && Number.isFinite(Number(storedPreTopup))) {
+          initialTopup = Number(storedPreTopup);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
     const confirmedMsg = isTopup
       ? 'Extra AI tokens added to your workspace'
       : 'Pro subscription activated';

@@ -159,11 +159,12 @@ export function AccountsView({
     setSavingAcc(true);
     try {
       if (editingAccount) {
+        const balanceChanged = Math.abs(Number(editingAccount.current_balance) - balNum) > 0.0001;
         await api.updateAccount(orgId, editingAccount.id, {
           name: cleanName,
           institution: accInstitution.trim() || null,
           account_mask: accMask.trim() || null,
-          current_balance: String(balNum),
+          ...(balanceChanged ? { current_balance: String(balNum) } : {}),
         });
         toast.success(`Updated ${cleanName}`);
       } else {

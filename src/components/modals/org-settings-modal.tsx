@@ -123,6 +123,29 @@ export function OrgSettingsModal({
     setShowByok(focusSection === 'plan');
   }, [open, user, org, focusSection]);
 
+  function syncOrgFromBilling(b: BillingStatusResponse) {
+    if (
+      org.plan_tier !== b.plan_tier ||
+      org.subscription_status !== b.subscription_status ||
+      org.billing_provider !== b.billing_provider ||
+      org.monthly_token_limit !== b.monthly_token_limit ||
+      org.tokens_used_period !== b.tokens_used_period ||
+      (org.topup_token_balance ?? 0) !== b.topup_token_balance ||
+      org.daily_request_limit !== b.daily_request_limit
+    ) {
+      onUpdated({
+        ...org,
+        plan_tier: b.plan_tier,
+        subscription_status: b.subscription_status,
+        billing_provider: b.billing_provider,
+        monthly_token_limit: b.monthly_token_limit,
+        tokens_used_period: b.tokens_used_period,
+        topup_token_balance: b.topup_token_balance,
+        daily_request_limit: b.daily_request_limit,
+      });
+    }
+  }
+
   useEffect(() => {
     if (!open || settingsTab !== 'plan') return;
     if (fetchedTabsRef.current.orgId === org.id && fetchedTabsRef.current.plan) return;
@@ -137,6 +160,7 @@ export function OrgSettingsModal({
           fetchedTabsRef.current.orgId = org.id;
           fetchedTabsRef.current.plan = true;
           setBilling(b);
+          syncOrgFromBilling(b);
           setBillingError(false);
         }
       })
@@ -206,6 +230,7 @@ export function OrgSettingsModal({
     try {
       const b = await api.getBillingStatus(org.id);
       setBilling(b);
+      syncOrgFromBilling(b);
       return b;
     } catch {
       setBillingError(true);

@@ -959,7 +959,7 @@ export const api = {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
       let sepIdx = buffer.indexOf('\n\n');
       while (sepIdx !== -1) {
         processBlock(buffer.slice(0, sepIdx));

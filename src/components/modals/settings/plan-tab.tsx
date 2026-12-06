@@ -273,6 +273,11 @@ export function PlanTab({
                       if (!isSafeStripeRedirectUrl(res.url)) {
                         throw new Error('Unexpected checkout redirect URL');
                       }
+                      try {
+                        sessionStorage.setItem('cp_pre_topup_bal', String(topupBal));
+                      } catch {
+                        // Ignore storage errors
+                      }
                       window.location.href = res.url;
                     }
                   } catch (err) {
@@ -318,6 +323,11 @@ export function PlanTab({
                       if (!isSafeStripeRedirectUrl(res.url)) {
                         throw new Error('Unexpected checkout redirect URL');
                       }
+                      try {
+                        sessionStorage.setItem('cp_pre_topup_bal', String(topupBal));
+                      } catch {
+                        // Ignore storage errors
+                      }
                       window.location.href = res.url;
                     }
                   } catch (err) {
@@ -346,11 +356,13 @@ export function PlanTab({
                 valueLabel={`${used.toLocaleString()} / ${limit.toLocaleString()} (${pct}%)`}
                 pct={pct}
               />
-              <QuotaBar
-                label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
-                valueLabel={`${dailyUsed} / ${dailyLimit} today`}
-                pct={dailyPct}
-              />
+              {dailyLimit > 0 && (
+                <QuotaBar
+                  label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                  valueLabel={`${dailyUsed} / ${dailyLimit} today`}
+                  pct={dailyPct}
+                />
+              )}
               {topupBal > 0 && (
                 <div className="flex items-center justify-between gap-2 text-muted pt-0.5">
                   <span>Top-up balance</span>
@@ -368,11 +380,13 @@ export function PlanTab({
                   {topupBal.toLocaleString()} left · no expiry
                 </span>
               </div>
-              <QuotaBar
-                label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
-                valueLabel={`${dailyUsed} / ${dailyLimit} today`}
-                pct={dailyPct}
-              />
+              {dailyLimit > 0 && (
+                <QuotaBar
+                  label={`Daily safety limit${dailyResetLabel ? ` · resets ${dailyResetLabel}` : ''}`}
+                  valueLabel={`${dailyUsed} / ${dailyLimit} today`}
+                  pct={dailyPct}
+                />
+              )}
             </>
           ) : (
             <div className="flex items-center justify-between gap-2 text-muted">

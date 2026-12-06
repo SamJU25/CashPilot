@@ -395,6 +395,10 @@ export function AssistantPanel({
   const requestSeqRef = useRef(0);
   const inFlightSessionIdRef = useRef<string | null>(null);
   const savingIdsRef = useRef<Set<string>>(new Set());
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const [viewportH, setViewportH] = useState<number | null>(null);
 
   useEffect(() => {
@@ -476,6 +480,12 @@ export function AssistantPanel({
       try {
         const summaries = await api.listAssistantThreads(orgId);
         if (cancelled) return;
+        const currentActiveId = activeIdRef.current;
+        const prevActiveSession = sessionsRef.current.find((s) => s.id === currentActiveId);
+        const resolvedFromPrev =
+          prevActiveSession?.serverId && summaries.some((t) => t.id === prevActiveSession.serverId)
+            ? prevActiveSession.serverId
+            : null;
         setSessions((prev) => {
           const prevMap = new Map(prev.map((s) => [s.serverId || s.id, s]));
           const serverSessions: ChatSession[] = summaries.map((t) => {
@@ -495,6 +505,7 @@ export function AssistantPanel({
           return [...localOnly, ...serverSessions].slice(0, 20);
         });
         setActiveId((prevActive) => {
+          if (resolvedFromPrev) return resolvedFromPrev;
           if (prevActive) return prevActive;
           return summaries[0]?.id ?? null;
         });
