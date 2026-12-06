@@ -79,7 +79,7 @@ function ResetPasswordInner() {
           </p>
           <Link
             href="/forgot-password"
-            className="pressable inline-flex items-center justify-center w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
+            className="pressable inline-flex items-center justify-center w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
           >
             Request a new link
           </Link>
@@ -130,7 +130,7 @@ function ResetPasswordInner() {
             <p role="alert" className="text-critical leading-relaxed">
               {formError}{' '}
               {tokenRejected && (
-                <Link href="/forgot-password" className="text-ink underline font-medium">
+                <Link href="/forgot-password" className="pressable text-ink underline font-medium inline-flex items-center min-h-[44px] sm:min-h-0">
                   Request a new link
                 </Link>
               )}
@@ -139,7 +139,7 @@ function ResetPasswordInner() {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+            className="pressable w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
           >
             {submitting ? 'Updating…' : 'Update password'}
           </button>
@@ -155,7 +155,7 @@ export default function ResetPasswordPage() {
       <HeroAura />
       <PublicHeader action="login" />
 
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1.5">
             <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">

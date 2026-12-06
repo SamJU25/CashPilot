@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
       <HeroAura />
       <PublicHeader action="login" hint="Remembered your password?" />
 
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1.5">
             <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
@@ -106,7 +106,7 @@ export default function ForgotPasswordPage() {
                     setSent(false);
                     setFormError(null);
                   }}
-                  className="pressable w-full min-h-[40px] py-2 text-center text-muted hover:text-ink font-medium"
+                  className="pressable w-full min-h-[44px] sm:min-h-[40px] py-2 text-center text-muted hover:text-ink font-medium"
                 >
                   Try a different email
                 </button>

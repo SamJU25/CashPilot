@@ -105,7 +105,7 @@ export function HomeClient() {
           <button
             type="button"
             onClick={() => setAttempt((n) => n + 1)}
-            className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+            className="pressable min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
           >
             Retry
           </button>

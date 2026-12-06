@@ -80,13 +80,13 @@ function VerifyEmailInner() {
           <div className="space-y-2">
             <Link
               href="/login"
-              className="pressable inline-flex items-center justify-center w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
+              className="pressable inline-flex items-center justify-center w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
             >
               Sign in to continue
             </Link>
             <Link
               href="/"
-              className="pressable cp-input inline-flex items-center justify-center w-full min-h-[42px] py-2.5 rounded-lg border bg-canvas text-ink font-medium"
+              className="pressable cp-input inline-flex items-center justify-center w-full min-h-[44px] py-2.5 rounded-lg border bg-canvas text-ink font-medium"
             >
               Open CashPilot
             </Link>
@@ -106,7 +106,7 @@ function VerifyEmailInner() {
           </div>
           <Link
             href="/login"
-            className="pressable inline-flex items-center justify-center w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
+            className="pressable inline-flex items-center justify-center w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
           >
             Go to sign in
           </Link>
@@ -122,7 +122,7 @@ export default function VerifyEmailPage() {
       <HeroAura />
       <PublicHeader action="login" />
 
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1.5">
             <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">

@@ -484,7 +484,8 @@ export function CashFlowView({
                     <Popover.Content
                       align="start"
                       sideOffset={6}
-                      className="cp-popover z-50 w-64 rounded-xl bg-surface border border-line p-3.5 shadow-lg text-xs space-y-2.5"
+                      collisionPadding={12}
+                      className="cp-popover z-50 w-64 max-w-[calc(100vw-24px)] rounded-xl bg-surface border border-line p-3.5 shadow-lg text-xs space-y-2.5"
                     >
                       <div className="font-medium text-ink">Safety buffer ({currency})</div>
                       <form
@@ -638,7 +639,7 @@ export function CashFlowView({
           </div>
         </div>
 
-        <div className={cn('h-[210px] sm:h-[260px] w-full transition-opacity duration-150', loading && 'opacity-65')}>
+        <div className={cn('h-[210px] sm:h-[260px] w-full touch-pan-y transition-opacity duration-150', loading && 'opacity-65')}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: 0, bottom: 2 }}>
               <defs>
@@ -652,7 +653,7 @@ export function CashFlowView({
                 dataKey="label"
                 padding={{ left: 10, right: 10 }}
                 interval="preserveStartEnd"
-                minTickGap={26}
+                minTickGap={34}
                 tickMargin={6}
                 tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
                 axisLine={false}
@@ -880,12 +881,12 @@ export function CashFlowView({
                 const closingTone = getClosingTone(Number(wk.closing), safetyBuffer);
                 return (
                   <div key={wk.week_number} className="px-4 py-3 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
                         <span className="font-medium text-ink">Wk {wk.week_number}</span>{' '}
                         <span className="text-muted">· {formatDateRange(wk.start_date, wk.end_date)}</span>
                       </div>
-                      <div className={cn('font-medium tabular', closingTone)}>
+                      <div className={cn('font-medium tabular shrink-0', closingTone)}>
                         End: <Money amount={wk.closing} currency={currency} decimals={false} />
                       </div>
                     </div>
@@ -894,14 +895,14 @@ export function CashFlowView({
                         {wk.events.slice(0, 2).join(', ')}
                       </div>
                     )}
-                    <div className="grid grid-cols-3 gap-2 text-[11px] text-muted tabular">
-                      <div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[10.5px] sm:text-[11px] text-muted tabular">
+                      <div className="min-w-0 truncate">
                         Start <Money amount={wk.opening} currency={currency} decimals={false} />
                       </div>
-                      <div className="text-good text-center">
+                      <div className="min-w-0 truncate text-good text-center">
                         In <Money amount={wk.inflows} currency={currency} signed decimals={false} />
                       </div>
-                      <div className="text-right">
+                      <div className="min-w-0 truncate text-right">
                         Out <Money amount={-Math.abs(Number(wk.outflows) || 0)} currency={currency} decimals={false} />
                       </div>
                     </div>

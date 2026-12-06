@@ -17,7 +17,7 @@ export function PublicHeader({ action = 'auth', hint }: PublicHeaderProps) {
       <div className="relative w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
         <Link
           href="/"
-          className="flex items-center gap-2 shrink-0 min-h-[44px] sm:min-h-0 py-1.5 pr-1"
+          className="pressable flex items-center gap-2 shrink-0 min-h-[44px] sm:min-h-0 py-1.5 pr-1"
         >
           <BrandMark />
           <span className="text-sm font-semibold text-ink">CashPilot</span>
@@ -29,13 +29,13 @@ export function PublicHeader({ action = 'auth', hint }: PublicHeaderProps) {
             <>
               <Link
                 href="/login"
-                className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+                className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
+                className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
               >
                 Get started
               </Link>
@@ -43,14 +43,14 @@ export function PublicHeader({ action = 'auth', hint }: PublicHeaderProps) {
           ) : action === 'signup' ? (
             <Link
               href="/signup"
-              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Create account
             </Link>
           ) : (
             <Link
               href="/login"
-              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Sign in
             </Link>

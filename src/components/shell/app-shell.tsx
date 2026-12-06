@@ -419,7 +419,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
               <Popover.Trigger asChild>
                 <button
                   type="button"
-                  className="pressable inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[128px] sm:max-w-[168px]"
+                  className="pressable inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[128px] sm:max-w-[168px]"
                 >
                   <span className="truncate">{org.name}</span>
                   <ChevronDown
@@ -435,7 +435,8 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 <Popover.Content
                   align="end"
                   sideOffset={8}
-                  className="cp-popover origin-[var(--radix-popover-content-transform-origin)] z-50 w-60 rounded-xl bg-surface border border-line p-1.5 shadow-md text-xs space-y-0.5"
+                  collisionPadding={12}
+                  className="cp-popover origin-[var(--radix-popover-content-transform-origin)] z-50 w-60 max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1.5 shadow-md text-xs space-y-0.5"
                 >
                   <div className="px-2.5 py-2 border-b border-line mb-1 flex items-center gap-2.5">
                     <span className="w-7 h-7 rounded-full bg-ink text-canvas flex items-center justify-center text-[11px] font-semibold shrink-0">
@@ -453,7 +454,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('general');
                       setSettingsOpen(true);
                     }}
-                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Settings className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Settings &amp; Profile
@@ -465,7 +466,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('plan');
                       setSettingsOpen(true);
                     }}
-                    className="pressable w-full flex items-center justify-between gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center justify-between gap-2 min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <span className="inline-flex items-center gap-2">
                       <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
@@ -481,7 +482,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       setAprOpen(true);
                     }}
-                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Percent className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Loan rate check
@@ -490,7 +491,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <Link
                       href="/admin"
                       onClick={() => setOrgMenuOpen(false)}
-                      className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                      className="pressable w-full flex items-center gap-2 min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                     >
                       <Shield className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                       Admin console
@@ -503,7 +504,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       void handleLogout();
                     }}
-                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
+                    className="pressable w-full flex items-center gap-2 min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
                   >
                     <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
                     Sign out
@@ -543,7 +544,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   aria-selected={active}
                   onClick={() => navigateToTab(t.id)}
                   className={cn(
-                    'pressable relative z-10 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-150',
+                    'pressable relative z-10 min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 transition-colors duration-150',
                     active
                       ? mobileNavIndicator.clipPath
                         ? 'text-ink'
@@ -574,7 +575,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
       {/* Main Content */}
       <div className="flex-1 flex min-h-0">
         <main className="flex-1 min-w-0">
-          <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-5 sm:py-6 pb-[max(8rem,calc(6.5rem+env(safe-area-inset-bottom)))] space-y-6">
+          <div className="w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 py-5 sm:py-6 pb-[max(8rem,calc(6.5rem+env(safe-area-inset-bottom)))] space-y-6">
             {hasSampleData && (
               <div className="px-4 py-2.5 rounded-xl bg-subtle/60 border border-ink/15 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <span className="text-ink-2">
@@ -647,7 +648,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     setLoadingData(true);
                     void refreshAll();
                   }}
-                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+                  className="pressable min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
                 >
                   Retry
                 </button>

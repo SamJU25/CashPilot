@@ -399,31 +399,36 @@ export function AssistantPanel({
   sessionsRef.current = sessions;
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
-  const [viewportH, setViewportH] = useState<number | null>(null);
+  const [vvLayout, setVvLayout] = useState<{ height: number; bottomOffset: number } | null>(null);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
-      setViewportH(null);
+      setVvLayout(null);
       return;
     }
     const mobileQuery = window.matchMedia('(max-width: 639px)');
     const prevOverflow = document.body.style.overflow;
-    if (mobileQuery.matches) {
-      document.body.style.overflow = 'hidden';
+    function syncBodyLock() {
+      document.body.style.overflow = mobileQuery.matches ? 'hidden' : prevOverflow;
     }
+    syncBodyLock();
+    mobileQuery.addEventListener('change', syncBodyLock);
+
     const vv = window.visualViewport;
     function syncViewport() {
-      if (mobileQuery.matches && vv) {
-        setViewportH(Math.round(vv.height));
-      } else {
-        setViewportH(null);
+      if (!vv) {
+        setVvLayout(null);
+        return;
       }
+      const bottomOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setVvLayout({ height: Math.round(vv.height), bottomOffset });
     }
     syncViewport();
     vv?.addEventListener('resize', syncViewport);
     vv?.addEventListener('scroll', syncViewport);
     return () => {
       document.body.style.overflow = prevOverflow;
+      mobileQuery.removeEventListener('change', syncBodyLock);
       vv?.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('scroll', syncViewport);
     };
@@ -948,16 +953,19 @@ export function AssistantPanel({
         <div
           aria-hidden="true"
           onClick={handleClose}
-          className="sm:hidden fixed inset-0 z-40 bg-black/30"
+          className="sm:hidden fixed inset-0 z-40 bg-black/30 overscroll-none touch-none"
         />
       )}
       <div
         style={{
-          bottom: open ? 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' : 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+          bottom: open
+            ? `calc(0.5rem + ${vvLayout?.bottomOffset ?? 0}px + env(safe-area-inset-bottom, 0px))`
+            : 'calc(1rem + env(safe-area-inset-bottom, 0px))',
           right: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+          ...(open ? { left: 'max(0.75rem, env(safe-area-inset-left, 0px))' } : {}),
         }}
-        className={`fixed sm:!bottom-5 sm:!right-5 sm:!left-auto flex flex-col items-end ${
-          open ? 'inset-x-3 sm:inset-x-auto z-40' : 'z-20'
+        className={`fixed sm:!right-5 sm:!left-auto flex flex-col items-end ${
+          open ? 'z-40' : 'z-20 sm:!bottom-5'
         }`}
       >
       {open ? (
@@ -969,9 +977,9 @@ export function AssistantPanel({
           data-instant={instantOpen ? 'true' : 'false'}
           style={{
             boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06)',
-            ...(viewportH ? { maxHeight: `${Math.min(480, Math.max(220, viewportH - 16))}px` } : {}),
+            ...(vvLayout ? { maxHeight: `${Math.min(480, Math.max(160, vvLayout.height - 20))}px` } : {}),
           }}
-          className="cp-assistant-panel w-full sm:w-[360px] h-[min(480px,calc(100dvh-84px))] sm:h-[460px] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom sm:origin-bottom-right"
+          className="cp-assistant-panel w-full sm:w-[360px] h-[min(480px,calc(100dvh-84px))] sm:h-[min(460px,calc(100dvh-2.5rem))] rounded-2xl bg-surface border border-line flex flex-col overflow-hidden origin-bottom sm:origin-bottom-right"
         >
           {/* Compact Messenger-style Header */}
           <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
@@ -985,7 +993,7 @@ export function AssistantPanel({
                   <button
                     type="button"
                     onClick={onOpenPlan}
-                    className="inline-flex items-center gap-1.5 max-w-full py-0.5 text-[11px] text-muted hover:text-ink text-left"
+                    className="pressable inline-flex items-center gap-1.5 max-w-full min-h-[44px] sm:min-h-0 py-1 sm:py-0.5 text-[11px] text-muted hover:text-ink text-left"
                   >
                     <span className="truncate min-w-0">{orgName}</span>
                     {planLabel && planLabel !== 'Free' && (
@@ -1076,14 +1084,14 @@ export function AssistantPanel({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteChatId(null)}
-                          className="pressable min-h-[40px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded border border-line text-[11px] text-muted hover:text-ink"
+                          className="pressable min-h-[44px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded border border-line text-[11px] text-muted hover:text-ink"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteSession(s.id)}
-                          className="pressable min-h-[40px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded bg-critical hover:bg-critical/90 text-white text-[11px] font-medium"
+                          className="pressable min-h-[44px] sm:min-h-0 px-2.5 sm:px-2 py-1 rounded bg-critical hover:bg-critical/90 text-white text-[11px] font-medium"
                         >
                           Delete
                         </button>
@@ -1115,7 +1123,7 @@ export function AssistantPanel({
                         key={p}
                         type="button"
                         onClick={() => void submitQuestion(p)}
-                        className="pressable min-h-[40px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl border border-line bg-canvas text-ink text-left hover:border-ink/30"
+                        className="pressable min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl border border-line bg-canvas text-ink text-left hover:border-ink/30"
                       >
                         {p}
                       </button>
@@ -1151,7 +1159,7 @@ export function AssistantPanel({
                                 <button
                                   type="button"
                                   onClick={onOpenPlan}
-                                  className="text-accent hover:underline font-medium"
+                                  className="pressable inline-flex items-center min-h-[44px] sm:min-h-0 py-1 sm:py-0 text-accent hover:underline font-medium"
                                 >
                                   Unlock full AI
                                 </button>
@@ -1166,7 +1174,7 @@ export function AssistantPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => void submitQuestion(m.retryPrompt!)}
-                        className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                        className="pressable inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 disabled:opacity-40"
                       >
                         <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
                         Retry
@@ -1208,7 +1216,7 @@ export function AssistantPanel({
                                     type="button"
                                     disabled={actionSt === 'saving'}
                                     onClick={() => void confirmProposedAction(m, actionIdx, action)}
-                                    className="pressable min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium disabled:opacity-40"
+                                    className="pressable min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium disabled:opacity-40"
                                   >
                                     {actionSt === 'saving' ? 'Saving…' : 'Confirm & save'}
                                   </button>
@@ -1218,7 +1226,7 @@ export function AssistantPanel({
                                     onClick={() =>
                                       updateMessageActionStatus(activeId, m.id, actionIdx, 'dismissed', true, m.serverId)
                                     }
-                                    className="pressable min-h-[40px] sm:min-h-0 px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg border border-line text-[11px] text-muted hover:text-ink disabled:opacity-40"
+                                    className="pressable min-h-[44px] sm:min-h-0 px-2.5 sm:px-2 py-1.5 sm:py-1 rounded-lg border border-line text-[11px] text-muted hover:text-ink disabled:opacity-40"
                                   >
                                     Dismiss
                                   </button>
@@ -1237,7 +1245,7 @@ export function AssistantPanel({
                       <button
                         type="button"
                         onClick={() => handleChip(m.chip!)}
-                        className="pressable min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+                        className="pressable min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
                       >
                         {m.chip.label}
                       </button>
@@ -1253,7 +1261,7 @@ export function AssistantPanel({
                         <button
                           type="button"
                           onClick={onOpenPlan}
-                          className="pressable min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium"
+                          className="pressable min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 sm:py-1 rounded-lg bg-ink text-canvas text-[11px] font-medium"
                         >
                           {m.noticeCode === 'byok_decrypt_error' ||
                           m.noticeCode === 'byok_http_error' ||
@@ -1304,13 +1312,13 @@ export function AssistantPanel({
                   }
                 }}
                 placeholder="Ask a question…"
-                className="flex-1 min-w-0 bg-transparent text-base md:text-xs outline-none py-1 text-ink resize-none max-h-[104px] leading-relaxed overflow-y-hidden"
+                className="flex-1 min-w-0 bg-transparent text-base md:text-xs outline-none py-1 text-ink resize-none max-h-[104px] leading-relaxed overflow-y-auto"
               />
               {busy ? (
                 <button
                   type="button"
                   onClick={handleStop}
-                  className="pressable shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle text-xs font-medium"
+                  className="pressable shrink-0 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle text-xs font-medium"
                 >
                   Stop
                 </button>
@@ -1318,7 +1326,7 @@ export function AssistantPanel({
                 <button
                   type="submit"
                   disabled={!input.trim()}
-                  className="pressable shrink-0 min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg bg-ink text-canvas hover:bg-ink/90 text-xs font-medium disabled:opacity-40"
+                  className="pressable shrink-0 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg bg-ink text-canvas hover:bg-ink/90 text-xs font-medium disabled:opacity-40"
                 >
                   Send
                 </button>

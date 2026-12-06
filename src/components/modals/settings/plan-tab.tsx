@@ -342,7 +342,7 @@ export function PlanTab({
         </div>
         <div className="pt-3 border-t border-line/70 space-y-2.5 text-[11px]">
           {org.has_byok_key ? (
-            <div className="flex items-center justify-between gap-2 text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-muted">
               <span>Monthly limit</span>
               <span className="font-medium text-ink">Unlimited (your API key)</span>
             </div>
@@ -371,7 +371,7 @@ export function PlanTab({
             </>
           ) : topupBal > 0 ? (
             <>
-              <div className="flex items-center justify-between gap-2 text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-muted">
                 <span>Top-up balance</span>
                 <span className="font-medium text-ink tabular-nums">
                   {topupBal.toLocaleString()} left · no expiry
@@ -386,7 +386,7 @@ export function PlanTab({
               )}
             </>
           ) : (
-            <div className="flex items-center justify-between gap-2 text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-muted">
               <span>Full AI assistant</span>
               <span className="font-medium text-ink">
                 Pro (~{Math.max(1, Math.round((proDefaultLimit / 3_000_000) * 550))} questions/mo · {proMillions} tokens) or your own key

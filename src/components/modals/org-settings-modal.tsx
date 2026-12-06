@@ -145,6 +145,8 @@ export function OrgSettingsModal({
       });
     }
   }
+  const syncOrgFromBillingRef = useRef(syncOrgFromBilling);
+  syncOrgFromBillingRef.current = syncOrgFromBilling;
 
   useEffect(() => {
     if (!open || settingsTab !== 'plan') return;
@@ -160,7 +162,7 @@ export function OrgSettingsModal({
           fetchedTabsRef.current.orgId = org.id;
           fetchedTabsRef.current.plan = true;
           setBilling(b);
-          syncOrgFromBilling(b);
+          syncOrgFromBillingRef.current(b);
           setBillingError(false);
         }
       })
@@ -470,7 +472,7 @@ export function OrgSettingsModal({
       <Dialog.Portal>
         <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/40 z-50" />
         <Dialog.Content
-          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-24px)] sm:w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line shadow-lg overflow-hidden max-h-[90dvh] flex flex-col"
+          className="cp-dialog fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-24px)] sm:w-[calc(100vw-32px)] max-w-lg rounded-xl bg-surface border border-line shadow-lg max-h-[92dvh] overflow-y-auto scroll-contain [@media(min-height:500px)]:overflow-hidden [@media(min-height:500px)]:flex [@media(min-height:500px)]:flex-col"
         >
           <div className="px-4 sm:px-6 pt-4 sm:pt-5 pb-0 border-b border-line shrink-0 space-y-3">
             <div className="flex items-start justify-between gap-3">
@@ -528,7 +530,7 @@ export function OrgSettingsModal({
             </div>
           </div>
 
-          <div className="p-4 sm:p-6 overflow-y-auto [scrollbar-gutter:stable] scroll-contain flex-1 text-xs">
+          <div className="p-4 sm:p-6 [@media(min-height:500px)]:overflow-y-auto [scrollbar-gutter:stable] scroll-contain flex-1 text-xs">
             <form id="settings-form" onSubmit={handleSaveAll} className="space-y-5">
               {settingsTab === 'workspace' && (
                 <WorkspaceTab

@@ -64,7 +64,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           aria-selected={mode === 'repay'}
           onClick={() => setMode('repay')}
           className={cn(
-            'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
+            'pressable min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
             mode === 'repay' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -76,7 +76,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           aria-selected={mode === 'factor'}
           onClick={() => setMode('factor')}
           className={cn(
-            'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
+            'pressable min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
             mode === 'factor' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -150,7 +150,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
       </div>
 
       <div aria-live="polite" className="p-4 rounded-xl bg-canvas border border-line space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-muted">Real annual rate (APR)</span>
           <span
             className={cn(

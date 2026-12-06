@@ -465,7 +465,7 @@ export function BillsArView({
           ref={subIndicator.containerRef}
           role="tablist"
           aria-label="Bills and invoices"
-          className="relative inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs"
+          className="relative inline-flex max-w-full overflow-x-auto no-scrollbar rounded-lg border border-line bg-surface p-0.5 text-xs"
         >
           {subIndicator.clipPath && (
             <div
@@ -482,7 +482,7 @@ export function BillsArView({
             aria-selected={sub === 'ap'}
             onClick={() => switchSub('ap')}
             className={cn(
-              'pressable relative z-10 transition-colors duration-150 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
+              'pressable relative z-10 transition-colors duration-150 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
               sub === 'ap'
                 ? subIndicator.clipPath
                   ? 'text-ink'
@@ -500,7 +500,7 @@ export function BillsArView({
             aria-selected={sub === 'ar'}
             onClick={() => switchSub('ar')}
             className={cn(
-              'pressable relative z-10 transition-colors duration-150 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
+              'pressable relative z-10 transition-colors duration-150 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
               sub === 'ar'
                 ? subIndicator.clipPath
                   ? 'text-ink'
@@ -951,7 +951,7 @@ export function BillsArView({
                   className="w-full"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <span className="text-muted block">Repeats</span>
                   <SelectField
@@ -1056,7 +1056,7 @@ export function BillsArView({
                   className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas tabular text-ink"
                 />
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <span className="text-muted block">Issued on</span>
                   <DateField

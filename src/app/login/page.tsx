@@ -92,7 +92,7 @@ export default function LoginPage() {
       <HeroAura />
       <PublicHeader action="signup" hint="New to CashPilot?" />
 
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <div className="w-full max-w-sm space-y-6">
           <div className="space-y-1.5">
             <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
@@ -139,7 +139,7 @@ export default function LoginPage() {
               </label>
               <Link
                 href="/forgot-password"
-                className="text-accent hover:underline min-h-[40px] sm:min-h-0 inline-flex items-center -my-2"
+                className="pressable text-accent hover:underline min-h-[44px] sm:min-h-0 inline-flex items-center -my-2"
               >
                 Forgot password?
               </Link>

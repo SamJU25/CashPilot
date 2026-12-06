@@ -185,10 +185,10 @@ export default function AdminConsolePage() {
 
   return (
     <div className="min-h-[100svh] bg-canvas text-ink">
-      <header className="sticky top-0 z-30 bg-surface border-b border-line">
-        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-surface border-b border-line pt-[env(safe-area-inset-top)]">
+        <div className="w-full max-w-6xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/" className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0">
+            <Link href="/" className="pressable inline-flex items-center gap-2 min-h-[44px] sm:min-h-0">
               <BrandMark />
               <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
             </Link>
@@ -198,7 +198,7 @@ export default function AdminConsolePage() {
           </div>
           <Link
             href="/"
-            className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium"
+            className="pressable inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium"
           >
             <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
             Workspace
@@ -206,32 +206,32 @@ export default function AdminConsolePage() {
         </div>
       </header>
 
-      <main className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-6 space-y-6">
+      <main className="w-full max-w-6xl mx-auto pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6">
         {overview && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-xl bg-surface border border-line p-4 space-y-1">
+            <div className="rounded-xl bg-surface border border-line p-4 space-y-1 min-w-0">
               <div className="text-xs text-muted">Workspaces</div>
-              <div className="text-2xl font-medium tabular text-ink">{overview.total_orgs}</div>
+              <div className="text-xl sm:text-2xl font-medium tabular text-ink truncate">{overview.total_orgs}</div>
               <div className="text-[11px] text-muted">
                 {overview.pro_orgs} Pro · {overview.byok_orgs} BYOK · {overview.suspended_orgs} suspended
               </div>
             </div>
-            <div className="rounded-xl bg-surface border border-line p-4 space-y-1">
+            <div className="rounded-xl bg-surface border border-line p-4 space-y-1 min-w-0">
               <div className="text-xs text-muted">Users</div>
-              <div className="text-2xl font-medium tabular text-ink">{overview.total_users}</div>
+              <div className="text-xl sm:text-2xl font-medium tabular text-ink truncate">{overview.total_users}</div>
               <div className="text-[11px] text-muted">Registered operators</div>
             </div>
-            <div className="rounded-xl bg-surface border border-line p-4 space-y-1">
+            <div className="rounded-xl bg-surface border border-line p-4 space-y-1 min-w-0">
               <div className="text-xs text-muted">AI Requests (30d)</div>
-              <div className="text-2xl font-medium tabular text-ink">{overview.requests_30d}</div>
+              <div className="text-xl sm:text-2xl font-medium tabular text-ink truncate">{overview.requests_30d}</div>
               <div className="text-[11px] text-muted">
                 {overview.managed_requests_30d} managed · {overview.byok_requests_30d} BYOK ·{' '}
                 {overview.deterministic_requests_30d} quick
               </div>
             </div>
-            <div className="rounded-xl bg-surface border border-line p-4 space-y-1">
+            <div className="rounded-xl bg-surface border border-line p-4 space-y-1 min-w-0">
               <div className="text-xs text-muted">Tokens Used (30d)</div>
-              <div className="text-2xl font-medium tabular text-ink">
+              <div className="text-xl sm:text-2xl font-medium tabular text-ink truncate">
                 {overview.tokens_30d.toLocaleString()}
               </div>
               <div className="text-[11px] text-muted">Prompt + completion tokens</div>
@@ -255,6 +255,8 @@ export default function AdminConsolePage() {
                 <input
                   type="search"
                   enterKeyHint="search"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   aria-label="Search workspaces by name or owner email"
                   value={query}
                   onChange={(e) => {

@@ -37,7 +37,7 @@ export default function PublicAprCheckerPage() {
               options={COMPACT_CURRENCY_OPTIONS}
               align="end"
               ariaLabel="Currency"
-              className="py-1.5 px-2.5 min-h-[40px] sm:min-h-[34px]"
+              className="py-1.5 px-2.5 min-h-[44px] sm:min-h-[34px]"
             />
           </div>
           <LoanAprCalculator currency={currency} isPublic />
@@ -45,7 +45,7 @@ export default function PublicAprCheckerPage() {
 
         <p className="text-xs text-muted text-center">
           Want to see how repayments affect your weekly cash?{' '}
-          <Link href="/signup" className="text-ink font-medium hover:underline min-h-[40px] sm:min-h-0 inline-flex items-center">
+          <Link href="/signup" className="pressable text-ink font-medium hover:underline min-h-[44px] sm:min-h-0 inline-flex items-center">
             Create a free workspace
           </Link>
         </p>

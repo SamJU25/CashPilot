@@ -653,7 +653,8 @@ export function LandingPage() {
       setActiveNav(key);
 
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 64);
+      const headerHeight = document.querySelector('header')?.getBoundingClientRect().height || 64;
+      const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - (headerHeight + 8));
       window.scrollTo({ top: targetTop, behavior: reduced ? 'auto' : 'smooth' });
       window.history.replaceState(null, '', `#${targetId}`);
     },
@@ -679,7 +680,7 @@ export function LandingPage() {
       {/* Solid Sticky Top Bar (zero bleed-through smudge) */}
       <header className="sticky top-0 z-30 bg-surface border-b border-line pt-[env(safe-area-inset-top)]">
         <div className="relative w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
-          <Link href="/" className="flex items-center gap-2 shrink-0 min-h-[44px] sm:min-h-0 py-1.5 pr-1">
+          <Link href="/" className="pressable flex items-center gap-2 shrink-0 min-h-[44px] sm:min-h-0 py-1.5 pr-1">
             <BrandMark />
             <span className="text-sm font-semibold text-ink">CashPilot</span>
           </Link>
@@ -721,13 +722,13 @@ export function LandingPage() {
           <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
             <Link
               href="/login"
-              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
             >
               Get started
             </Link>
@@ -1015,14 +1016,14 @@ export function LandingPage() {
                 </div>
                 <div className="p-4 sm:p-5 bg-canvas/45 space-y-2.5">
                   <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="font-medium text-ink">Team Payroll</div>
                       <div className="text-[11px] text-muted mt-0.5">Monthly · Due in 14 days</div>
                     </div>
                     <span className="tabular font-medium text-ink shrink-0">-$9,500</span>
                   </div>
-                  <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex items-center justify-between gap-2">
-                    <div>
+                  <div className="p-3 sm:p-3.5 rounded-xl bg-surface border border-line flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <div className="font-medium text-ink">AWS Cloud (detected)</div>
                       <div className="text-[11px] text-muted mt-0.5">Recurring · $640/mo</div>
                     </div>
@@ -1299,10 +1300,10 @@ export function LandingPage() {
 
       {/* Structured SaaS Footer */}
       <footer className="relative z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-        <div className="w-full max-w-5xl mx-auto px-5 sm:px-8 py-12 space-y-10">
+        <div className="w-full max-w-5xl mx-auto pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-8 py-12 space-y-10">
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-8 text-xs">
             <div className="col-span-2 sm:col-span-6 space-y-2.5">
-              <Link href="/" className="inline-flex items-center gap-2">
+              <Link href="/" className="pressable inline-flex items-center gap-2 min-h-[44px] sm:min-h-0">
                 <BrandMark />
                 <span className="text-sm font-semibold text-ink">CashPilot</span>
               </Link>

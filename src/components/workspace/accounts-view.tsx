@@ -297,7 +297,7 @@ export function AccountsView({
                 </span>
               </div>
               <div className="flex items-end justify-between gap-2 pt-1">
-                <div className="kpi-num">
+                <div className="kpi-num min-w-0 flex-1 truncate">
                   <Money amount={a.current_balance} currency={currency} decimals={false} />
                 </div>
                 {canManageOrg && (
@@ -424,7 +424,7 @@ export function AccountsView({
                 </div>
               </div>
               {canManageOrg && (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto max-w-full">
                   <button
                     type="button"
                     onClick={() => onOpenImport(b.bank_account_id)}

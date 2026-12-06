@@ -152,7 +152,9 @@ export function DateField({
           align={align}
           sideOffset={6}
           collisionPadding={12}
-          className="cp-popover z-[60] w-[280px] sm:w-[264px] max-w-[calc(100vw-24px)] overscroll-contain rounded-xl bg-surface border border-line p-3 shadow-lg text-xs origin-[var(--radix-popover-content-transform-origin)]"
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          className="cp-popover z-[60] w-[280px] sm:w-[264px] max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-3 shadow-lg text-xs origin-[var(--radix-popover-content-transform-origin)]"
         >
           {/* Month Header */}
           <div className="flex items-center justify-between mb-2.5 px-1">
@@ -164,7 +166,7 @@ export function DateField({
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="Previous month"
-                className="pressable min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:p-2 inline-flex items-center justify-center rounded-md text-muted hover:text-ink hover:bg-subtle"
+                className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 inline-flex items-center justify-center rounded-md text-muted hover:text-ink hover:bg-subtle"
               >
                 <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
@@ -172,7 +174,7 @@ export function DateField({
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="Next month"
-                className="pressable min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 sm:p-2 inline-flex items-center justify-center rounded-md text-muted hover:text-ink hover:bg-subtle"
+                className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 inline-flex items-center justify-center rounded-md text-muted hover:text-ink hover:bg-subtle"
               >
                 <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
@@ -207,7 +209,7 @@ export function DateField({
                     setOpen(false);
                   }}
                   className={cn(
-                    'h-10 sm:h-8 rounded-lg tabular transition-colors duration-150 active:scale-95',
+                    'h-11 sm:h-8 rounded-lg tabular transition-colors duration-150 active:scale-95',
                     isSelected
                       ? 'bg-ink text-canvas font-medium'
                       : c.inMonth
@@ -231,7 +233,7 @@ export function DateField({
                   onChange('');
                   setOpen(false);
                 }}
-                className="pressable px-3 min-h-[40px] sm:min-h-0 py-1.5 rounded text-muted hover:text-ink"
+                className="pressable px-3 min-h-[44px] sm:min-h-0 py-1.5 rounded text-muted hover:text-ink"
               >
                 Clear
               </button>
@@ -244,7 +246,7 @@ export function DateField({
                 onChange(todayIso);
                 setOpen(false);
               }}
-              className="pressable px-3 min-h-[40px] sm:min-h-0 py-1.5 rounded font-medium text-ink hover:underline"
+              className="pressable px-3 min-h-[44px] sm:min-h-0 py-1.5 rounded font-medium text-ink hover:underline"
             >
               Today
             </button>

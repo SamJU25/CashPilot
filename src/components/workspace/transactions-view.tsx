@@ -379,7 +379,7 @@ export function TransactionsView({
                   setHideTransfers(false);
                   setPage(1);
                 }}
-                className="pressable text-accent hover:underline font-medium py-1.5 px-2 inline-block"
+                className="pressable text-accent hover:underline font-medium min-h-[44px] sm:min-h-0 py-1.5 px-2 inline-flex items-center"
               >
                 {query || accountId !== 'all' || category !== 'all' ? 'Reset filters' : 'Show transfers'}
               </button>
@@ -534,7 +534,7 @@ export function TransactionsView({
 
       {/* Server-side Pagination */}
       {total > 50 && (
-        <div className="flex items-center justify-between text-xs text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
             Showing {(page - 1) * 50 + 1}–{Math.min(page * 50, total)} of {total}
           </span>
@@ -569,7 +569,7 @@ export function TransactionsView({
       <Dialog.Root open={!!selectedTx} onOpenChange={(o) => !o && setSelectedTx(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="cp-overlay fixed inset-0 bg-black/30 z-50" />
-          <Dialog.Content className="cp-drawer-right fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-surface border-l border-line px-6 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between shadow-xl">
+          <Dialog.Content className="cp-drawer-right fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-surface border-l border-line pl-6 pr-[max(1.5rem,env(safe-area-inset-right,0px))] pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] flex flex-col justify-between shadow-xl">
             {selectedTx && (
               <div className="space-y-5 overflow-y-auto overflow-x-hidden scroll-contain">
                 <div className="flex items-start justify-between gap-2">
@@ -618,7 +618,7 @@ export function TransactionsView({
                           : [{ value: selectedTx.category, label: selectedTx.category }, ...CATEGORY_OPTIONS]
                       }
                       ariaLabel={`Category for ${selectedTx.counterparty}`}
-                      className="min-h-[40px] sm:min-h-0 py-1.5 px-2.5"
+                      className="min-h-[44px] sm:min-h-0 py-1.5 px-2.5"
                     />
                   </div>
                   <div className="flex justify-between gap-3">
