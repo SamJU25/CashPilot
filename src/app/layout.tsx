@@ -25,8 +25,16 @@ const siteUrl =
       ? 'https://cashpilot.dpdns.org'
       : 'http://localhost:3000');
 
+function safeMetadataBase(raw: string): URL | undefined {
+  try {
+    return new URL(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: safeMetadataBase(siteUrl),
   title: 'CashPilot · Cash Flow Planning for Businesses',
   description:
     'Upload read-only CSV or PDF bank statements to track bills, late invoices, and upcoming cash flow.',

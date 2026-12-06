@@ -269,17 +269,13 @@ export function PlanTab({
                       tier === 'pro' && statusObj.billing_provider === 'stripe'
                         ? await api.createBillingPortal(org.id)
                         : await api.createCheckout(org.id);
-                    if (res.url) {
-                      if (!isSafeStripeRedirectUrl(res.url)) {
-                        throw new Error('Unexpected checkout redirect URL');
-                      }
-                      try {
-                        sessionStorage.setItem('cp_pre_topup_bal', String(topupBal));
-                      } catch {
-                        // Ignore storage errors
-                      }
-                      window.location.href = res.url;
+                    if (!res.url) {
+                      throw new Error('Could not open billing session');
                     }
+                    if (!isSafeStripeRedirectUrl(res.url)) {
+                      throw new Error('Unexpected checkout redirect URL');
+                    }
+                    window.location.href = res.url;
                   } catch (err) {
                     toast.error(err instanceof Error ? err.message : 'Billing action failed');
                   } finally {
@@ -319,17 +315,18 @@ export function PlanTab({
                   setTopupBusy(true);
                   try {
                     const res = await api.createTopupCheckout(org.id);
-                    if (res.url) {
-                      if (!isSafeStripeRedirectUrl(res.url)) {
-                        throw new Error('Unexpected checkout redirect URL');
-                      }
-                      try {
-                        sessionStorage.setItem('cp_pre_topup_bal', String(topupBal));
-                      } catch {
-                        // Ignore storage errors
-                      }
-                      window.location.href = res.url;
+                    if (!res.url) {
+                      throw new Error('Could not open top-up checkout');
                     }
+                    if (!isSafeStripeRedirectUrl(res.url)) {
+                      throw new Error('Unexpected checkout redirect URL');
+                    }
+                    try {
+                      sessionStorage.setItem('cp_pre_topup_bal', String(topupBal));
+                    } catch {
+                      // Ignore storage errors
+                    }
+                    window.location.href = res.url;
                   } catch (err) {
                     toast.error(err instanceof Error ? err.message : 'Top-up checkout failed');
                   } finally {

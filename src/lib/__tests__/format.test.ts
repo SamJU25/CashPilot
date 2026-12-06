@@ -18,6 +18,8 @@ describe('formatMoney', () => {
     expect(formatMoney(150_000, 'USD')).toBe('$150,000');
     expect(formatMoney('not-a-number', 'USD')).toBe('—');
     expect(formatMoney(null, 'USD')).toBe('—');
+    expect(formatMoney(1234, 'INVALID_CODE')).toBe('1,234.00');
+    expect(getInitials(null)).toBe('U');
   });
 });
 

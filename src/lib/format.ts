@@ -33,13 +33,22 @@ function getMoneyFormatter(
   const key = `${locale}|${currency}|${compact ? 1 : 0}|${showDecimals ? 1 : 0}`;
   let fmt = moneyFormatCache.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency,
-      notation: compact ? 'compact' : 'standard',
-      minimumFractionDigits: compact ? 0 : showDecimals ? 2 : 0,
-      maximumFractionDigits: compact ? 1 : showDecimals ? 2 : 0,
-    });
+    try {
+      fmt = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency,
+        notation: compact ? 'compact' : 'standard',
+        minimumFractionDigits: compact ? 0 : showDecimals ? 2 : 0,
+        maximumFractionDigits: compact ? 1 : showDecimals ? 2 : 0,
+      });
+    } catch {
+      fmt = new Intl.NumberFormat('en-US', {
+        style: 'decimal',
+        notation: compact ? 'compact' : 'standard',
+        minimumFractionDigits: compact ? 0 : showDecimals ? 2 : 0,
+        maximumFractionDigits: compact ? 1 : showDecimals ? 2 : 0,
+      });
+    }
     moneyFormatCache.set(key, fmt);
   }
   return fmt;
@@ -132,8 +141,8 @@ function firstGrapheme(str: string): string {
   return Array.from(str)[0]?.toUpperCase() ?? '';
 }
 
-export function getInitials(name: string): string {
-  const rawParts = name.trim().split(/\s+/).filter(Boolean);
+export function getInitials(name?: string | null): string {
+  const rawParts = (name || '').trim().split(/\s+/).filter(Boolean);
   const parts =
     rawParts.length > 1 && NAME_SUFFIXES.has(rawParts[rawParts.length - 1].toLowerCase())
       ? rawParts.slice(0, -1)

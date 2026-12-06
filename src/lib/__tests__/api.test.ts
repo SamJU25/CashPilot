@@ -80,4 +80,26 @@ describe('api client', () => {
     expect(done.thread_id).toBe('t-1');
     expect(done.tools_used).toEqual(['compare_periods']);
   });
+
+  it('throws ApiError when HTTP 200 returns invalid JSON or network rejects', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        new Response('<html>502</html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+      ),
+    );
+    await expect(api.me()).rejects.toMatchObject({
+      status: 200,
+      message: 'Server returned an invalid response. Please try again.',
+    } satisfies Partial<ApiError>);
+
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')));
+    await expect(api.me()).rejects.toMatchObject({
+      status: 0,
+      message: 'Unable to reach the server. Check your connection and try again.',
+    } satisfies Partial<ApiError>);
+  });
 });

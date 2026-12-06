@@ -26,7 +26,7 @@ export default function AdminConsolePage() {
   const [usage, setUsage] = useState<AdminUsageItem[]>([]);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [busyOrgId, setBusyOrgId] = useState<string | null>(null);
+  const [busyOrgIds, setBusyOrgIds] = useState<Set<string>>(() => new Set());
   const [confirmAction, setConfirmAction] = useState<{ orgId: string; kind: 'suspend' | 'free' } | null>(null);
   const searchSeqRef = useRef(0);
 
@@ -108,17 +108,24 @@ export default function AdminConsolePage() {
     body: Parameters<typeof api.adminUpdateOrg>[1],
     successMsg: string,
   ) {
-    setBusyOrgId(orgId);
+    if (busyOrgIds.has(orgId)) return;
+    setBusyOrgIds((prev) => new Set(prev).add(orgId));
     try {
       const updated = await api.adminUpdateOrg(orgId, body);
       setOrgs((prev) => prev.map((o) => (o.id === orgId ? updated : o)));
-      const ov = await api.adminOverview();
-      setOverview(ov);
       toast.success(successMsg);
+      api
+        .adminOverview()
+        .then((ov) => setOverview(ov))
+        .catch(() => {});
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Update failed');
     } finally {
-      setBusyOrgId(null);
+      setBusyOrgIds((prev) => {
+        const next = new Set(prev);
+        next.delete(orgId);
+        return next;
+      });
     }
   }
 
@@ -340,7 +347,7 @@ export default function AdminConsolePage() {
                           </button>
                           <button
                             type="button"
-                            disabled={busyOrgId === o.id}
+                            disabled={busyOrgIds.has(o.id)}
                             onClick={() => {
                               const kind = confirmAction.kind;
                               setConfirmAction(null);
@@ -363,7 +370,7 @@ export default function AdminConsolePage() {
                         <>
                           <button
                             type="button"
-                            disabled={busyOrgId === o.id}
+                            disabled={busyOrgIds.has(o.id)}
                             onClick={() => {
                               if (o.plan_tier === 'pro') {
                                 setConfirmAction({ orgId: o.id, kind: 'free' });
@@ -382,7 +389,7 @@ export default function AdminConsolePage() {
                           <button
                             type="button"
                             title="Reset monthly tokens to 0"
-                            disabled={busyOrgId === o.id}
+                            disabled={busyOrgIds.has(o.id)}
                             onClick={() =>
                               void patchOrg(o.id, { reset_tokens: true }, `Reset token quota for ${o.name}`)
                             }
@@ -393,7 +400,7 @@ export default function AdminConsolePage() {
                           </button>
                           <button
                             type="button"
-                            disabled={busyOrgId === o.id}
+                            disabled={busyOrgIds.has(o.id)}
                             onClick={() => {
                               if (o.is_suspended) {
                                 void patchOrg(o.id, { is_suspended: false }, `Unsuspended ${o.name}`);

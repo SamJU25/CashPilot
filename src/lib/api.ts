@@ -489,12 +489,20 @@ async function fetchWithAuth(path: string, init: RequestInit = {}, retryOn401 = 
     headers.set('X-CSRF-Token', csrf);
   }
 
-  const res = await fetch(path, {
-    ...init,
-    method,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      method,
+      headers,
+      credentials: 'include',
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError(0, 'Unable to reach the server. Check your connection and try again.');
+  }
 
   const skipRefresh = SKIP_REFRESH_PATHS.some((p) => path.startsWith(p));
   const shouldRefresh =
@@ -549,11 +557,15 @@ async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = tr
 
   if (res.status === 204) return undefined as T;
 
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
     throw new ApiError(res.status, extractErrorDetail(data, statusFallbackMessage(res.status, 'Request failed')));
   }
-  return data as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new ApiError(res.status, 'Server returned an invalid response. Please try again.');
+  }
 }
 
 async function downloadAuthenticatedFile(path: string, fallbackFilename: string): Promise<void> {
@@ -916,7 +928,12 @@ export const api = {
     }
     const ctype = (res.headers.get('content-type') || '').toLowerCase();
     if (!ctype.includes('text/event-stream') || !res.body) {
-      const data = (await res.json()) as AssistantResponse;
+      let data: AssistantResponse;
+      try {
+        data = (await res.json()) as AssistantResponse;
+      } catch {
+        throw new ApiError(res.status, 'Server returned an invalid assistant response.');
+      }
       handlers.onDone?.(data);
       return data;
     }
@@ -956,18 +973,26 @@ export const api = {
       }
     }
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
-      let sepIdx = buffer.indexOf('\n\n');
-      while (sepIdx !== -1) {
-        processBlock(buffer.slice(0, sepIdx));
-        buffer = buffer.slice(sepIdx + 2);
-        sepIdx = buffer.indexOf('\n\n');
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        let sepIdx = buffer.indexOf('\n\n');
+        while (sepIdx !== -1) {
+          processBlock(buffer.slice(0, sepIdx));
+          buffer = buffer.slice(sepIdx + 2);
+          sepIdx = buffer.indexOf('\n\n');
+        }
+        if (streamError) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
       }
+      if (!streamError && buffer.trim()) processBlock(buffer);
+    } finally {
+      reader.releaseLock();
     }
-    if (buffer.trim()) processBlock(buffer);
     if (streamError) throw new ApiError(500, streamError);
     if (!finalResponse) throw new ApiError(500, 'Assistant stream ended unexpectedly');
     return finalResponse;

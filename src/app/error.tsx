@@ -1,14 +1,19 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { BrandMark } from '@/components/ui/brand-mark';
 
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
   return (
     <main className="min-h-[100svh] bg-canvas text-ink flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-sm text-center space-y-5">

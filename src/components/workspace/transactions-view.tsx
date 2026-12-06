@@ -196,10 +196,19 @@ export function TransactionsView({
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Update failed');
+      setData((curr) => {
+        if (!curr) return curr;
+        return {
+          ...curr,
+          items: curr.items.map((item) =>
+            item.id === tx.id ? { ...item, category: prevCat } : item,
+          ),
+        };
+      });
       setSelectedTx((curr) =>
         curr && matchesTarget(curr) ? { ...curr, category: prevCat } : curr,
       );
-      void loadRef.current();
+      void loadRef.current().catch(() => {});
     } finally {
       setTxBusy(tx.id, false);
     }
@@ -645,7 +654,7 @@ export function TransactionsView({
                           const updated = await api.patchTransaction(orgId, targetId, {
                             is_contra_transfer: nextVal,
                           });
-                          setSelectedTx(updated);
+                          setSelectedTx((curr) => (curr && curr.id === targetId ? updated : curr));
                           toast.success(nextVal ? 'Marked as internal transfer' : 'Marked as operating transaction');
                           await loadRef.current();
                         } catch (err) {

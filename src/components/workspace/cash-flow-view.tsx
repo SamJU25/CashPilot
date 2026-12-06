@@ -490,6 +490,7 @@ export function CashFlowView({
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
+                          if (savingBuffer) return;
                           const val = Number(bufferInput || '0');
                           if (!Number.isFinite(val) || val < 0) {
                             toast.error('Enter 0 or a positive buffer amount');

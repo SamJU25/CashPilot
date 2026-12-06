@@ -545,8 +545,10 @@ export function AssistantPanel({
               : s,
           ),
         );
-      } catch {
-        // Ignore transient thread load error
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(err instanceof Error ? err.message : 'Could not load conversation history');
+        }
       }
     })();
     return () => {
@@ -822,7 +824,9 @@ export function AssistantPanel({
     setSessions(remaining);
     setActiveId(nextActive);
     if (serverTid) {
-      void api.deleteAssistantThread(orgId, serverTid).catch(() => {});
+      void api.deleteAssistantThread(orgId, serverTid).catch((err) => {
+        toast.error(err instanceof Error ? err.message : 'Could not delete chat on server');
+      });
     }
   }
 
@@ -858,7 +862,9 @@ export function AssistantPanel({
       ),
     );
     if (persistServer && serverMsgId && (status === 'saved' || status === 'dismissed' || status === 'idle')) {
-      void api.patchAssistantMessageAction(orgId, serverMsgId, actionIndex, status).catch(() => {});
+      void api.patchAssistantMessageAction(orgId, serverMsgId, actionIndex, status).catch(() => {
+        toast.error('Could not save action status');
+      });
     }
   }
 

@@ -20,8 +20,10 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
   const [status, setStatus] = useState<'loading' | 'enabled' | 'disabled' | 'error'>('loading');
   const [redirecting, setRedirecting] = useState(false);
   const navTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     void api
       .authProviders()
@@ -43,6 +45,7 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
     window.addEventListener('pagehide', clearPendingNav);
 
     return () => {
+      mountedRef.current = false;
       cancelled = true;
       window.removeEventListener('pageshow', clearPendingNav);
       window.removeEventListener('pagehide', clearPendingNav);
@@ -73,9 +76,11 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
       setRedirecting(true);
       try {
         const res = await checkProvidersWithWakeupRetry();
+        if (!mountedRef.current) return;
         current = res.google ? 'enabled' : 'disabled';
         setStatus(current);
       } catch (err) {
+        if (!mountedRef.current) return;
         setRedirecting(false);
         const transient =
           err instanceof ApiError && (err.status === 502 || err.status === 503 || err.status === 504);
@@ -115,6 +120,7 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
       );
     }, embedded ? 2500 : 12000);
 
+    if (!mountedRef.current) return;
     const qs = new URLSearchParams({
       next: '/',
       currency,

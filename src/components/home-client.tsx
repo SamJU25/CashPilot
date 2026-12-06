@@ -39,7 +39,7 @@ export function HomeClient() {
     }, 4000);
 
     // Preload AppShell + chart chunks in parallel with session validation to eliminate serial waterfall.
-    void import('@/components/shell/app-shell');
+    void import('@/components/shell/app-shell').catch(() => {});
 
     api
       .me()
