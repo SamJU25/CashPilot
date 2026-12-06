@@ -50,13 +50,19 @@
 
   button,
   a,
-  [role='button'] {
+  [role='button'],
+  summary,
+  label[for],
+  input,
+  select,
+  textarea {
     touch-action: manipulation;
   }
 
   button,
   [role='button'],
   [role='tab'],
+  label[for],
   a.pressable {
     user-select: none;
     -webkit-user-select: none;
@@ -87,11 +93,19 @@
   }
 }
 
-@media (max-width: 767px), (pointer: coarse) {
+@media (max-width: 767px) {
   input,
   textarea,
   select {
     font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 
@@ -120,6 +134,29 @@
   .pressable:active {
     transform: scale(0.97);
   }
+
+  .pressable-card {
+    transition:
+      transform 150ms var(--ease-out),
+      border-color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .pressable-card:active {
+    transform: scale(0.99);
+  }
+}
+
+.cp-dialog,
+.cp-drawer-right,
+.cp-assistant-panel {
+  overscroll-behavior: contain;
+}
+
+/* Recess floating assistant button whenever any modal dialog is open */
+html:has([role='dialog'][data-state='open']:not([data-assistant-dialog='true'])) .cp-assistant-fab {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .scroll-contain {
@@ -168,8 +205,10 @@
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
-.cp-input:hover:not(:disabled) {
-  border-color: rgba(9, 9, 11, 0.32);
+@media (hover: hover) and (pointer: fine) {
+  .cp-input:hover:not(:disabled) {
+    border-color: rgba(9, 9, 11, 0.32);
+  }
 }
 
 .cp-input:focus {
@@ -187,8 +226,8 @@
 
 @keyframes fade-up {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 0.92;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -197,7 +236,7 @@
 }
 
 .animate-fade-up {
-  animation: fade-up 260ms var(--ease-out) both;
+  animation: fade-up 180ms var(--ease-out) both;
 }
 
 @keyframes cp-fade-in {

@@ -56,8 +56,8 @@ export function SelectField({
           aria-expanded={open}
           className={cn(
             variant === 'inline'
-              ? 'pressable inline-flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-md border border-line/80 bg-subtle text-xs font-normal text-ink-2 hover:bg-canvas hover:border-ink/25 hover:text-ink data-[state=open]:bg-canvas data-[state=open]:border-ink/30 data-[state=open]:text-ink transition-colors duration-150 focus-visible:outline-accent disabled:opacity-65 disabled:pointer-events-none'
-              : 'pressable cp-input inline-flex items-center justify-between gap-2 px-3 py-2 min-h-[38px] rounded-lg border bg-canvas text-xs text-ink focus-visible:outline-accent disabled:opacity-60 disabled:pointer-events-none',
+              ? 'pressable inline-flex items-center justify-between gap-1.5 px-2.5 py-2 sm:py-1 min-h-[38px] sm:min-h-0 rounded-md border border-line/80 bg-subtle text-xs font-normal text-ink-2 hover:bg-canvas hover:border-ink/25 hover:text-ink data-[state=open]:bg-canvas data-[state=open]:border-ink/30 data-[state=open]:text-ink transition-colors duration-150 focus-visible:outline-accent disabled:opacity-65 disabled:pointer-events-none'
+              : 'pressable cp-input inline-flex items-center justify-between gap-2 px-3 py-2 min-h-[44px] sm:min-h-[38px] rounded-lg border bg-canvas text-sm sm:text-xs text-ink focus-visible:outline-accent disabled:opacity-60 disabled:pointer-events-none',
             className,
           )}
         >
@@ -77,12 +77,12 @@ export function SelectField({
         <Popover.Content
           align={align}
           sideOffset={6}
-          collisionPadding={8}
+          collisionPadding={12}
           role="listbox"
           aria-label={ariaLabel}
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
-          className="cp-popover z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-16px))] max-h-60 overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
+          className="cp-popover z-[60] min-w-[180px] max-w-[min(320px,calc(100vw-24px))] max-h-[min(15rem,calc(var(--radix-popover-content-available-height,240px)-12px))] overflow-y-auto scroll-contain rounded-xl bg-surface border border-line p-1 shadow-md text-xs origin-[var(--radix-popover-content-transform-origin)]"
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -97,7 +97,7 @@ export function SelectField({
                   setOpen(false);
                 }}
                 className={cn(
-                  'pressable w-full flex items-center justify-between gap-3 px-2.5 py-2.5 rounded-lg text-left',
+                  'pressable w-full flex items-center justify-between gap-3 px-2.5 min-h-[44px] sm:min-h-0 py-2.5 rounded-lg text-left',
                   active ? 'bg-subtle text-ink font-medium' : 'text-ink-2 hover:bg-subtle hover:text-ink',
                 )}
               >

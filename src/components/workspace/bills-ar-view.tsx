@@ -8,7 +8,7 @@ import { api, type CustomerInvoice, type ScheduledBill } from '@/lib/api';
 import { DateField } from '@/components/ui/date-field';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/ui/select-field';
-import { BILL_CATEGORIES, formatMoney, formatShortDate, toLocalIsoDate } from '@/lib/format';
+import { BILL_CATEGORIES, formatMoney, formatShortDate, getOrgTodayIso } from '@/lib/format';
 import { useTabIndicator } from '@/lib/use-tab-indicator';
 import { cn } from '@/lib/utils';
 
@@ -29,17 +29,6 @@ const BILL_CAT_OPTIONS = [...BILL_CATEGORIES, 'Uncategorized'].map((c) => ({
   value: c,
   label: c,
 }));
-
-function getOrgTodayIso(timezone?: string): string {
-  if (timezone) {
-    try {
-      return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
-    } catch {
-      // Fallback to browser local date
-    }
-  }
-  return toLocalIsoDate();
-}
 
 function shiftIsoDays(baseIso: string, deltaDays: number): string {
   const d = new Date(`${baseIso}T00:00:00Z`);
@@ -128,11 +117,16 @@ export function BillsArView({
   const [iDue, setIDue] = useState(() => shiftIsoDays(getOrgTodayIso(timezone), 30));
   const [iExpected, setIExpected] = useState('');
 
+  const todayIso = getOrgTodayIso(timezone);
   const suggested = useMemo(() => bills.filter((b) => b.status === 'suggested'), [bills]);
   const activeBills = useMemo(() => bills.filter((b) => b.status !== 'suggested'), [bills]);
   const openInvoicesCount = useMemo(
     () => invoices.filter((i) => i.status !== 'paid').length,
     [invoices],
+  );
+  const overdueInvoicesCount = useMemo(
+    () => invoices.filter((i) => i.status !== 'paid' && i.due_on < todayIso).length,
+    [invoices, todayIso],
   );
   const sortedInvoices = useMemo(
     () =>
@@ -144,7 +138,6 @@ export function BillsArView({
       }),
     [invoices],
   );
-  const todayIso = getOrgTodayIso(timezone);
 
   function openNewBillModal() {
     setEditingBillId(null);
@@ -489,7 +482,7 @@ export function BillsArView({
             aria-selected={sub === 'ap'}
             onClick={() => switchSub('ap')}
             className={cn(
-              'pressable relative z-10 transition-colors duration-150 px-3 py-1.5 rounded-md font-medium',
+              'pressable relative z-10 transition-colors duration-150 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
               sub === 'ap'
                 ? subIndicator.clipPath
                   ? 'text-ink'
@@ -497,7 +490,8 @@ export function BillsArView({
                 : 'text-muted hover:text-ink',
             )}
           >
-            Upcoming bills ({activeBills.length})
+            <span className="sm:hidden">Bills ({activeBills.length})</span>
+            <span className="hidden sm:inline">Upcoming bills ({activeBills.length})</span>
           </button>
           <button
             ref={subIndicator.registerTab('ar')}
@@ -506,7 +500,7 @@ export function BillsArView({
             aria-selected={sub === 'ar'}
             onClick={() => switchSub('ar')}
             className={cn(
-              'pressable relative z-10 transition-colors duration-150 px-3 py-1.5 rounded-md font-medium',
+              'pressable relative z-10 transition-colors duration-150 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium whitespace-nowrap',
               sub === 'ar'
                 ? subIndicator.clipPath
                   ? 'text-ink'
@@ -514,7 +508,14 @@ export function BillsArView({
                 : 'text-muted hover:text-ink',
             )}
           >
-            Customer invoices ({openInvoicesCount} open)
+            <span className="sm:hidden">
+              Invoices ({openInvoicesCount}
+              {overdueInvoicesCount > 0 ? ` · ${overdueInvoicesCount} overdue` : ''})
+            </span>
+            <span className="hidden sm:inline">
+              Customer invoices ({openInvoicesCount} open
+              {overdueInvoicesCount > 0 ? ` · ${overdueInvoicesCount} overdue` : ''})
+            </span>
           </button>
         </div>
 
@@ -522,7 +523,7 @@ export function BillsArView({
           <button
             type="button"
             onClick={() => (sub === 'ap' ? openNewBillModal() : openNewInvoiceModal())}
-            className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+            className="pressable w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
             {sub === 'ap' ? 'Add bill' : 'Add invoice'}
@@ -552,12 +553,20 @@ export function BillsArView({
                         type="button"
                         disabled={busyIds.has(s.id)}
                         onClick={() => void handleConfirmSuggested(s)}
-                        className="pressable h-8 px-3 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
+                        className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
                       >
                         {busyIds.has(s.id) ? 'Adding…' : 'Add to forecast'}
                       </button>
                       {confirmDismissId === s.id ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-2 sm:gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyIds.has(s.id)}
+                            onClick={() => setConfirmDismissId(null)}
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
+                          >
+                            Cancel
+                          </button>
                           <button
                             type="button"
                             disabled={busyIds.has(s.id)}
@@ -565,17 +574,9 @@ export function BillsArView({
                               setConfirmDismissId(null);
                               void handleDeleteBill(s);
                             }}
-                            className="pressable h-8 px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
                           >
                             Confirm
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyIds.has(s.id)}
-                            onClick={() => setConfirmDismissId(null)}
-                            className="pressable h-8 px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
-                          >
-                            Cancel
                           </button>
                         </div>
                       ) : (
@@ -583,7 +584,7 @@ export function BillsArView({
                           type="button"
                           disabled={busyIds.has(s.id)}
                           onClick={() => setConfirmDismissId(s.id)}
-                          className="pressable h-8 px-3 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
+                          className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
                         >
                           Dismiss
                         </button>
@@ -626,33 +627,33 @@ export function BillsArView({
                     />
                     {canManageOrg && (
                       confirmDeleteBillId === b.id ? (
-                        <div className="inline-flex items-center gap-1.5 text-xs">
-                          <button
-                            type="button"
-                            disabled={busyIds.has(b.id)}
-                            onClick={() => void handleDeleteBill(b)}
-                            className="pressable h-8 px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
-                          >
-                            {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
-                          </button>
+                        <div className="inline-flex items-center gap-2 sm:gap-1.5 text-xs">
                           <button
                             type="button"
                             disabled={busyIds.has(b.id)}
                             onClick={() => setConfirmDeleteBillId(null)}
-                            className="pressable h-8 px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
                           >
                             Cancel
                           </button>
+                          <button
+                            type="button"
+                            disabled={busyIds.has(b.id)}
+                            onClick={() => void handleDeleteBill(b)}
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                          >
+                            {busyIds.has(b.id) ? 'Removing…' : 'Confirm'}
+                          </button>
                         </div>
                       ) : (
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-2 sm:gap-1">
                           <button
                             type="button"
                             disabled={busyIds.has(b.id)}
                             onClick={() =>
                               void handleSetBillStatus(b, b.status === 'active' ? 'paused' : 'active')
                             }
-                            className="pressable h-8 px-2.5 rounded-lg border border-line text-xs text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-line text-xs text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
                           >
                             {b.status === 'active' ? 'Pause' : 'Resume'}
                           </button>
@@ -660,7 +661,7 @@ export function BillsArView({
                             type="button"
                             onClick={() => openEditBillModal(b)}
                             aria-label={`Edit ${b.label}`}
-                            className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                            className="pressable h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle"
                           >
                             <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
@@ -669,7 +670,7 @@ export function BillsArView({
                             disabled={busyIds.has(b.id)}
                             onClick={() => setConfirmDeleteBillId(b.id)}
                             aria-label={`Delete ${b.label}`}
-                            className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
+                            className="pressable h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
                           >
                             <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
@@ -740,7 +741,7 @@ export function BillsArView({
                                 allowClear
                                 align="end"
                                 ariaLabel={`Expected payment date for ${inv.customer_name}`}
-                                className="h-8 min-h-[32px] py-1 px-2.5"
+                                className="min-h-[40px] sm:min-h-[32px] sm:h-8 py-1 px-2.5"
                               />
                             </div>
                             {partialPayInvId === inv.id ? (
@@ -754,18 +755,19 @@ export function BillsArView({
                                 <input
                                   type="number"
                                   inputMode="decimal"
+                                  enterKeyHint="done"
                                   min={currency === 'JPY' ? '1' : '0.01'}
                                   step={currency === 'JPY' ? '1' : '0.01'}
                                   max={remainingAmt.toFixed(2)}
                                   value={partialPayAmount}
                                   onChange={(e) => setPartialPayAmount(e.target.value)}
                                   aria-label={`Payment received for ${inv.invoice_number}`}
-                                  className="cp-input h-8 w-24 px-2 py-1 rounded-lg bg-canvas tabular text-ink"
+                                  className="cp-input min-h-[40px] sm:min-h-0 sm:h-8 w-24 px-2 py-1 rounded-lg bg-canvas tabular text-ink"
                                 />
                                 <button
                                   type="submit"
                                   disabled={busyIds.has(inv.id)}
-                                  className="pressable h-8 px-2.5 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
+                                  className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
                                 >
                                   {busyIds.has(inv.id) ? 'Saving…' : 'Save'}
                                 </button>
@@ -775,7 +777,7 @@ export function BillsArView({
                                     setPartialPayInvId(null);
                                     setPartialPayAmount('');
                                   }}
-                                  className="pressable h-8 px-2 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
+                                  className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-2.5 sm:px-2 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
                                 >
                                   Cancel
                                 </button>
@@ -793,7 +795,7 @@ export function BillsArView({
                                         : remainingAmt.toFixed(2),
                                     );
                                   }}
-                                  className="pressable h-8 px-3 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
+                                  className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                                 >
                                   Record payment
                                 </button>
@@ -801,7 +803,7 @@ export function BillsArView({
                                   type="button"
                                   disabled={busyIds.has(inv.id)}
                                   onClick={() => void handleMarkPaid(inv)}
-                                  className="pressable h-8 px-3 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
+                                  className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
                                 >
                                   {busyIds.has(inv.id) ? 'Saving…' : 'Mark paid'}
                                 </button>
@@ -812,40 +814,40 @@ export function BillsArView({
                         <button
                           type="button"
                           onClick={() => handleCopyReminder(inv)}
-                          className="pressable inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-line text-ink hover:bg-subtle"
+                          className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg border border-line text-ink hover:bg-subtle"
                         >
                           <Copy className="w-3 h-3" strokeWidth={1.75} />
-                          Copy note
+                          Copy reminder
                         </button>
                       </>
                     )}
                     {canManageOrg && (
                       confirmDeleteInvId === inv.id ? (
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busyIds.has(inv.id)}
-                            onClick={() => void handleDeleteInvoice(inv)}
-                            className="pressable h-8 px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
-                          >
-                            {busyIds.has(inv.id) ? 'Removing…' : 'Confirm'}
-                          </button>
+                        <div className="inline-flex items-center gap-2 sm:gap-1.5 ml-auto sm:ml-0">
                           <button
                             type="button"
                             disabled={busyIds.has(inv.id)}
                             onClick={() => setConfirmDeleteInvId(null)}
-                            className="pressable h-8 px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-subtle"
                           >
                             Cancel
                           </button>
+                          <button
+                            type="button"
+                            disabled={busyIds.has(inv.id)}
+                            onClick={() => void handleDeleteInvoice(inv)}
+                            className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-transparent bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                          >
+                            {busyIds.has(inv.id) ? 'Removing…' : 'Confirm'}
+                          </button>
                         </div>
                       ) : (
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-2 sm:gap-1 ml-auto sm:ml-0">
                           <button
                             type="button"
                             onClick={() => openEditInvoiceModal(inv)}
                             aria-label={`Edit invoice ${inv.invoice_number}`}
-                            className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                            className="pressable h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle"
                           >
                             <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
@@ -854,7 +856,7 @@ export function BillsArView({
                             disabled={busyIds.has(inv.id)}
                             onClick={() => setConfirmDeleteInvId(inv.id)}
                             aria-label={`Delete invoice ${inv.invoice_number}`}
-                            className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
+                            className="pressable h-10 w-10 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
                           >
                             <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
@@ -883,7 +885,10 @@ export function BillsArView({
                   Include upcoming recurring or one-off payments in your forecast
                 </Dialog.Description>
               </div>
-              <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <Dialog.Close
+                className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-muted hover:text-ink"
+                aria-label="Close"
+              >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </Dialog.Close>
             </div>
@@ -893,7 +898,7 @@ export function BillsArView({
                   type="button"
                   onClick={() => setBDirection('outflow')}
                   className={cn(
-                    'pressable px-3 py-1.5 rounded-md font-medium',
+                    'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
                     bDirection === 'outflow' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
                   )}
                 >
@@ -903,7 +908,7 @@ export function BillsArView({
                   type="button"
                   onClick={() => setBDirection('inflow')}
                   className={cn(
-                    'pressable px-3 py-1.5 rounded-md font-medium',
+                    'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
                     bDirection === 'inflow' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
                   )}
                 >
@@ -915,11 +920,12 @@ export function BillsArView({
                 <input
                   type="text"
                   required
+                  enterKeyHint="next"
                   maxLength={120}
                   placeholder="e.g. Monthly payroll"
                   value={bLabel}
                   onChange={(e) => setBLabel(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas text-ink"
                 />
               </label>
               <label className="block space-y-1.5">
@@ -930,9 +936,10 @@ export function BillsArView({
                   min={currency === 'JPY' ? '1' : '0.01'}
                   step={currency === 'JPY' ? '1' : '0.01'}
                   inputMode="decimal"
+                  enterKeyHint="done"
                   value={bAmount}
                   onChange={(e) => setBAmount(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas tabular text-ink"
                 />
               </label>
               <div className="space-y-1.5">
@@ -970,14 +977,14 @@ export function BillsArView({
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink hover:bg-subtle">
+              <div className="flex sm:justify-end gap-2 pt-2">
+                <Dialog.Close className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line text-ink hover:bg-subtle">
                   Cancel
                 </Dialog.Close>
                 <button
                   type="submit"
                   disabled={savingBill}
-                  className="pressable px-4 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
+                  className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
                 >
                   {savingBill ? 'Saving…' : 'Save bill'}
                 </button>
@@ -1001,7 +1008,10 @@ export function BillsArView({
                   Track unpaid receivables and expected payment dates
                 </Dialog.Description>
               </div>
-              <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <Dialog.Close
+                className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-muted hover:text-ink"
+                aria-label="Close"
+              >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </Dialog.Close>
             </div>
@@ -1011,11 +1021,12 @@ export function BillsArView({
                 <input
                   type="text"
                   required
+                  enterKeyHint="next"
                   maxLength={64}
                   placeholder="INV-1042"
                   value={iNum}
                   onChange={(e) => setINum(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas text-ink"
                 />
               </label>
               <label className="block space-y-1.5">
@@ -1023,11 +1034,12 @@ export function BillsArView({
                 <input
                   type="text"
                   required
+                  enterKeyHint="next"
                   maxLength={120}
                   placeholder="Northstar Retail"
                   value={iCust}
                   onChange={(e) => setICust(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas text-ink"
                 />
               </label>
               <label className="block space-y-1.5">
@@ -1038,9 +1050,10 @@ export function BillsArView({
                   min={currency === 'JPY' ? '1' : '0.01'}
                   step={currency === 'JPY' ? '1' : '0.01'}
                   inputMode="decimal"
+                  enterKeyHint="done"
                   value={iAmt}
                   onChange={(e) => setIAmt(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas tabular text-ink"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -1075,14 +1088,14 @@ export function BillsArView({
                   className="w-full"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink hover:bg-subtle">
+              <div className="flex sm:justify-end gap-2 pt-2">
+                <Dialog.Close className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line text-ink hover:bg-subtle">
                   Cancel
                 </Dialog.Close>
                 <button
                   type="submit"
                   disabled={savingInv}
-                  className="pressable px-4 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
+                  className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90 disabled:opacity-40"
                 >
                   {savingInv ? 'Saving…' : 'Save invoice'}
                 </button>

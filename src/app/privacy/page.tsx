@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ChevronLeft } from 'lucide-react';
-import { BrandMark } from '@/components/ui/brand-mark';
+import { PublicHeader } from '@/components/layout/public-header';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy · CashPilot',
@@ -10,21 +9,11 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-[100dvh] bg-canvas text-ink px-5 sm:px-8 py-12">
-      <div className="w-full max-w-2xl mx-auto space-y-8">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <BrandMark />
-            <span className="text-sm font-semibold tracking-tight">CashPilot</span>
-          </Link>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs text-muted hover:text-ink transition-colors"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-            Back
-          </Link>
-        </div>
+    <div className="min-h-[100svh] bg-canvas text-ink flex flex-col">
+      <PublicHeader action="auth" />
+
+      <main className="flex-1 px-5 sm:px-8 py-8 sm:py-12">
+        <div className="w-full max-w-2xl mx-auto space-y-8">
 
         <header className="space-y-2 border-b border-line pb-6">
           <h1 className="font-serif text-3xl font-normal tracking-tight">Privacy Policy</h1>
@@ -81,16 +70,17 @@ export default function PrivacyPage() {
 
         <footer className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted pt-2">
           <span>© {new Date().getFullYear()} CashPilot</span>
-          <div className="flex items-center gap-4">
-            <Link href="/terms" className="hover:text-ink transition-colors">
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/terms" className="py-2 sm:py-1 hover:text-ink transition-colors">
               Terms of Service
             </Link>
-            <Link href="/apr-checker" className="hover:text-ink transition-colors">
+            <Link href="/apr-checker" className="py-2 sm:py-1 hover:text-ink transition-colors">
               Loan rate check
             </Link>
           </div>
         </footer>
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

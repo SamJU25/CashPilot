@@ -392,7 +392,7 @@ export function CashFlowView({
             <button
               type="button"
               onClick={() => (onNavigateBills ? onNavigateBills('ar') : onNavigateTab('bills'))}
-              className="pressable shrink-0 py-2 -my-1 text-xs font-medium text-accent hover:underline"
+              className="pressable shrink-0 min-h-[40px] sm:min-h-0 py-2 -my-1 inline-flex items-center text-xs font-medium text-accent hover:underline"
             >
               Chase overdue invoices
             </button>
@@ -469,7 +469,7 @@ export function CashFlowView({
                     <button
                       type="button"
                       title="Edit safety buffer"
-                      className="pressable inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-line bg-canvas text-ink-2 hover:text-ink hover:border-ink/25"
+                      className="pressable inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 py-1.5 sm:py-0.5 rounded-md border border-line bg-canvas text-ink-2 hover:text-ink hover:border-ink/25"
                     >
                       {safetyBuffer > 0 && (
                         <span className="w-3.5 border-t-[1.5px] border-dashed border-warning shrink-0" aria-hidden="true" />
@@ -512,11 +512,12 @@ export function CashFlowView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          enterKeyHint="done"
                           min={0}
                           step={currency === 'JPY' ? '1' : '0.01'}
                           value={bufferInput}
                           onChange={(e) => setBufferInput(e.target.value)}
-                          className="cp-input w-full px-2.5 py-1.5 rounded-lg bg-canvas tabular text-ink"
+                          className="cp-input w-full min-h-[40px] sm:min-h-0 px-2.5 py-1.5 rounded-lg bg-canvas tabular text-ink"
                         />
                         <div className="flex items-center justify-between gap-2">
                           <button
@@ -535,14 +536,14 @@ export function CashFlowView({
                                 setSavingBuffer(false);
                               }
                             }}
-                            className="pressable text-muted hover:text-ink disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 px-2 py-1.5 rounded-md text-muted hover:text-ink disabled:opacity-40"
                           >
                             Clear ({formatMoney(0, currency, { decimals: false })})
                           </button>
                           <button
                             type="submit"
                             disabled={savingBuffer}
-                            className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                           >
                             {savingBuffer ? 'Saving…' : 'Apply'}
                           </button>
@@ -581,7 +582,7 @@ export function CashFlowView({
               ref={horizonIndicator.containerRef}
               role="group"
               aria-label="Forecast horizon"
-              className="relative inline-flex items-center h-8 rounded-lg border border-line bg-canvas p-0.5"
+              className="relative inline-flex items-center h-10 sm:h-8 rounded-lg border border-line bg-canvas p-0.5"
             >
               {horizonIndicator.clipPath && (
                 <div
@@ -599,7 +600,7 @@ export function CashFlowView({
                   aria-pressed={horizonDays === opt.days}
                   onClick={() => handleSelectHorizon(opt.days)}
                   className={cn(
-                    'pressable relative z-10 h-full px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors duration-150',
+                    'pressable relative z-10 h-full px-3.5 sm:px-3 rounded-md text-xs font-medium inline-flex items-center transition-colors duration-150',
                     horizonDays === opt.days
                       ? horizonIndicator.clipPath
                         ? 'text-ink'
@@ -620,7 +621,7 @@ export function CashFlowView({
                     setAddMonthly('');
                     setSpendCutPct(0);
                   }}
-                  className="pressable h-8 px-2.5 rounded-lg text-muted hover:text-ink hover:bg-subtle"
+                  className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 rounded-lg text-muted hover:text-ink hover:bg-subtle"
                 >
                   Reset
                 </button>
@@ -628,7 +629,7 @@ export function CashFlowView({
               <button
                 type="button"
                 onClick={() => setShowScenario((v) => !v)}
-                className="pressable h-8 px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:bg-subtle hover:border-ink/25"
+                className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3.5 sm:px-3 rounded-lg border border-line bg-canvas text-ink font-medium hover:bg-subtle hover:border-ink/25"
               >
                 {showScenario ? 'Hide scenario' : 'Test a scenario'}
               </button>
@@ -755,6 +756,7 @@ export function CashFlowView({
               <input
                 type="number"
                 inputMode="decimal"
+                enterKeyHint="done"
                 min={0}
                 placeholder="e.g. 4000"
                 value={addMonthly}
@@ -763,7 +765,7 @@ export function CashFlowView({
                   const parsed = Number(v);
                   if (v === '' || (Number.isFinite(parsed) && parsed >= 0)) setAddMonthly(v);
                 }}
-                className="cp-input w-full px-2.5 py-1.5 rounded-lg bg-surface tabular text-ink"
+                className="cp-input w-full min-h-[44px] sm:min-h-0 px-2.5 py-1.5 rounded-lg bg-surface tabular text-ink"
               />
             </label>
 
@@ -779,7 +781,7 @@ export function CashFlowView({
                 step={5}
                 value={spendCutPct}
                 onChange={(e) => setSpendCutPct(Number(e.target.value))}
-                className="w-full accent-accent"
+                className="w-full h-7 touch-pan-y cursor-pointer accent-accent"
               />
               <div className="text-[11px] text-muted">Excludes fixed scheduled bills</div>
             </label>
@@ -791,7 +793,7 @@ export function CashFlowView({
               ) : (
                 <div className="space-y-0.5 max-h-36 overflow-y-auto scroll-contain">
                   {forecast.open_invoices.map((inv) => (
-                    <label key={inv.id} className="flex items-center justify-between gap-2 py-1.5 cursor-pointer select-none">
+                    <label key={inv.id} className="flex items-center justify-between gap-2 min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 cursor-pointer select-none">
                       <span className="min-w-0 flex items-center gap-2">
                         <input
                           type="checkbox"
@@ -856,7 +858,7 @@ export function CashFlowView({
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}
-              className="pressable inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium hover:bg-subtle hover:border-ink/30"
+              className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium hover:bg-subtle hover:border-ink/30"
             >
               <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
               CSV
@@ -864,7 +866,7 @@ export function CashFlowView({
             <button
               type="button"
               onClick={() => setShowWeeklyTable((v) => !v)}
-              className="pressable h-8 px-2.5 rounded-lg text-xs text-muted hover:text-ink hover:bg-subtle"
+              className="pressable min-h-[40px] sm:min-h-0 sm:h-8 px-3 sm:px-2.5 rounded-lg text-xs text-muted hover:text-ink hover:bg-subtle"
             >
               {showWeeklyTable ? 'Collapse' : 'Expand'}
             </button>
@@ -906,7 +908,7 @@ export function CashFlowView({
                 );
               })}
             </div>
-            <div className="hidden sm:block overflow-x-auto">
+            <div className="hidden sm:block overflow-x-auto overscroll-x-contain">
             <table className="w-full text-left border-collapse min-w-[560px] text-xs">
               <thead>
                 <tr className="border-b border-line text-muted">

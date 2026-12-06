@@ -239,6 +239,51 @@ export type ProposedAction =
         next_due_date: string;
         status: 'active' | 'paid' | 'paused';
       };
+    }
+  | {
+      type: 'update_bill';
+      summary: string;
+      payload: {
+        bill_id: string;
+        label: string;
+        amount?: string;
+        next_due_date?: string;
+        frequency?: ScheduledBill['frequency'];
+        category?: string;
+        status?: 'active' | 'paid' | 'paused';
+      };
+    }
+  | {
+      type: 'delete_bill';
+      summary: string;
+      payload: {
+        bill_id: string;
+        label: string;
+        amount: string;
+      };
+    }
+  | {
+      type: 'update_invoice';
+      summary: string;
+      payload: {
+        invoice_id: string;
+        invoice_number: string;
+        customer_name: string;
+        paid_amount?: string;
+        expected_payment_date?: string;
+        due_on?: string;
+      };
+    }
+  | {
+      type: 'toggle_transfer';
+      summary: string;
+      payload: {
+        transaction_id: string;
+        counterparty: string;
+        amount: string;
+        posted_on: string;
+        is_contra_transfer: boolean;
+      };
     };
 
 export type ByokProvider =
@@ -330,7 +375,46 @@ export interface AssistantResponse {
   tools_used: string[];
   action_chip?: { label: string; tab?: 'cash' | 'transactions' | 'bills' | 'accounts'; modal?: 'apr' } | null;
   proposed_action?: ProposedAction | null;
+  proposed_actions?: ProposedAction[];
   mode: 'llm' | 'deterministic';
+  notice_code?: 'quota_monthly' | 'quota_daily' | 'byok_decrypt_error' | 'byok_http_error' | null;
+  thread_id?: string | null;
+  user_message_id?: string | null;
+  assistant_message_id?: string | null;
+}
+
+export interface ChatThreadSummary {
+  id: string;
+  title: string;
+  message_count: number;
+  updated_at: string;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  tools_used: string[];
+  mode?: 'llm' | 'deterministic' | null;
+  notice_code?: AssistantResponse['notice_code'];
+  action_chip?: AssistantResponse['action_chip'];
+  proposed_actions: ProposedAction[];
+  action_statuses: ('idle' | 'saved' | 'dismissed')[];
+  created_at: string;
+}
+
+export interface ChatThreadDetail {
+  id: string;
+  title: string;
+  updated_at: string;
+  messages: ChatMessageDto[];
+}
+
+export interface ByokTestResponse {
+  ok: boolean;
+  provider: ByokProvider;
+  model: string;
+  detail: string;
 }
 
 export class ApiError extends Error {
@@ -785,12 +869,109 @@ export const api = {
     question: string,
     history: { role: 'user' | 'assistant'; content: string }[] = [],
     signal?: AbortSignal,
+    threadId?: string | null,
   ) =>
     rawFetch<AssistantResponse>(`/api/v1/orgs/${orgId}/assistant/ask`, {
       method: 'POST',
-      body: JSON.stringify({ question, history: history.slice(-8) }),
+      body: JSON.stringify({ question, history: history.slice(-8), ...(threadId ? { thread_id: threadId } : {}) }),
       signal,
     }),
+  listAssistantThreads: (orgId: string) =>
+    rawFetch<ChatThreadSummary[]>(`/api/v1/orgs/${orgId}/assistant/threads`),
+  getAssistantThread: (orgId: string, threadId: string) =>
+    rawFetch<ChatThreadDetail>(`/api/v1/orgs/${orgId}/assistant/threads/${threadId}`),
+  deleteAssistantThread: (orgId: string, threadId: string) =>
+    rawFetch<void>(`/api/v1/orgs/${orgId}/assistant/threads/${threadId}`, { method: 'DELETE' }),
+  patchAssistantMessageAction: (
+    orgId: string,
+    messageId: string,
+    actionIndex: number,
+    status: 'idle' | 'saved' | 'dismissed',
+  ) =>
+    rawFetch<ChatMessageDto>(`/api/v1/orgs/${orgId}/assistant/messages/${messageId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action_index: actionIndex, status }),
+    }),
+  askAssistantStream: async (
+    orgId: string,
+    question: string,
+    history: { role: 'user' | 'assistant'; content: string }[] = [],
+    threadId: string | null | undefined,
+    handlers: {
+      onStatus?: (stage: string, tool?: string) => void;
+      onDelta?: (text: string) => void;
+      onDone?: (res: AssistantResponse) => void;
+    },
+    signal?: AbortSignal,
+  ): Promise<AssistantResponse> => {
+    const res = await fetchWithAuth(`/api/v1/orgs/${orgId}/assistant/ask/stream`, {
+      method: 'POST',
+      body: JSON.stringify({ question, history: history.slice(-8), ...(threadId ? { thread_id: threadId } : {}) }),
+      signal,
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const fallback = statusFallbackMessage(res.status, `Request failed (${res.status})`);
+      throw new ApiError(res.status, extractErrorDetail(errData, fallback));
+    }
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ctype.includes('text/event-stream') || !res.body) {
+      const data = (await res.json()) as AssistantResponse;
+      handlers.onDone?.(data);
+      return data;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResponse: AssistantResponse | null = null;
+    let streamError: string | null = null;
+
+    function processBlock(block: string) {
+      const lines = block.split(/\r?\n/);
+      let eventName = 'message';
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) eventName = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      if (dataLines.length === 0) return;
+      try {
+        const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+        if (eventName === 'status') {
+          handlers.onStatus?.(
+            typeof parsed.stage === 'string' ? parsed.stage : 'thinking',
+            typeof parsed.tool === 'string' ? parsed.tool : undefined,
+          );
+        } else if (eventName === 'delta' && typeof parsed.text === 'string') {
+          handlers.onDelta?.(parsed.text);
+        } else if (eventName === 'done') {
+          finalResponse = parsed as unknown as AssistantResponse;
+          handlers.onDone?.(finalResponse);
+        } else if (eventName === 'error') {
+          streamError = typeof parsed.detail === 'string' ? parsed.detail : 'Assistant request failed';
+        }
+      } catch {
+        // Ignore malformed SSE frame
+      }
+    }
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sepIdx = buffer.indexOf('\n\n');
+      while (sepIdx !== -1) {
+        processBlock(buffer.slice(0, sepIdx));
+        buffer = buffer.slice(sepIdx + 2);
+        sepIdx = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) processBlock(buffer);
+    if (streamError) throw new ApiError(500, streamError);
+    if (!finalResponse) throw new ApiError(500, 'Assistant stream ended unexpectedly');
+    return finalResponse;
+  },
 
   // Billing & BYOK
   updateByok: (
@@ -804,6 +985,14 @@ export const api = {
   ) =>
     rawFetch<Org>(`/api/v1/orgs/${orgId}/byok`, {
       method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  testByok: (
+    orgId: string,
+    body: { provider: ByokProvider; api_key?: string; model?: string },
+  ) =>
+    rawFetch<ByokTestResponse>(`/api/v1/orgs/${orgId}/byok/test`, {
+      method: 'POST',
       body: JSON.stringify(body),
     }),
   listByokModels: (

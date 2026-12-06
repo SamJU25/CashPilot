@@ -28,7 +28,10 @@ export function LoanAprModal({ open, onOpenChange, currency, maxApr }: LoanAprMo
                 Convert a factor-rate offer into an annual rate (APR)
               </Dialog.Description>
             </div>
-            <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+            <Dialog.Close
+              className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-muted hover:text-ink"
+              aria-label="Close"
+            >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </Dialog.Close>
           </div>

@@ -21,7 +21,7 @@ import {
 import { clearChatStorage } from '@/lib/chat-storage';
 import { cn } from '@/lib/utils';
 import { BrandMark } from '@/components/ui/brand-mark';
-import { getInitials } from '@/lib/format';
+import { getInitials, getOrgTodayIso } from '@/lib/format';
 import { useTabIndicator } from '@/lib/use-tab-indicator';
 import { CashFlowView } from '@/components/workspace/cash-flow-view';
 
@@ -351,7 +351,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           <button
             type="button"
             onClick={() => navigateToTab('cash')}
-            className="pressable flex items-center gap-2 sm:gap-2.5 py-2 -my-1 shrink-0"
+            className="pressable flex items-center gap-2 sm:gap-2.5 min-h-[44px] sm:min-h-0 py-2 -my-1 shrink-0"
           >
             <BrandMark />
             <span className="text-sm font-semibold text-ink">CashPilot</span>
@@ -408,7 +408,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
               <Popover.Trigger asChild>
                 <button
                   type="button"
-                  className="pressable inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[128px] sm:max-w-[168px]"
+                  className="pressable inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 py-2 rounded-lg border border-line bg-canvas text-xs font-medium text-ink hover:border-ink/25 max-w-[128px] sm:max-w-[168px]"
                 >
                   <span className="truncate">{org.name}</span>
                   <ChevronDown
@@ -442,7 +442,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('general');
                       setSettingsOpen(true);
                     }}
-                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Settings className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Settings &amp; Profile
@@ -454,7 +454,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setSettingsFocus('plan');
                       setSettingsOpen(true);
                     }}
-                    className="pressable w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center justify-between gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <span className="inline-flex items-center gap-2">
                       <CreditCard className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
@@ -470,7 +470,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       setAprOpen(true);
                     }}
-                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                   >
                     <Percent className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                     Loan rate check
@@ -479,7 +479,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <Link
                       href="/admin"
                       onClick={() => setOrgMenuOpen(false)}
-                      className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
+                      className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left hover:bg-subtle text-ink"
                     >
                       <Shield className="w-3.5 h-3.5 text-muted" strokeWidth={1.5} />
                       Admin console
@@ -492,7 +492,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                       setOrgMenuOpen(false);
                       void handleLogout();
                     }}
-                    className="pressable w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
+                    className="pressable w-full flex items-center gap-2 min-h-[40px] sm:min-h-0 px-2.5 py-2 rounded-md text-left text-critical font-medium hover:bg-critical/10"
                   >
                     <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
                     Sign out
@@ -507,7 +507,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
         <nav
           role="tablist"
           aria-label="Mobile workspace views"
-          className="flex md:hidden items-center pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-1.5 overflow-x-auto overflow-y-hidden no-scrollbar"
+          className="flex md:hidden items-center pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-0.5 pb-1.5 overflow-x-auto overflow-y-hidden no-scrollbar"
         >
           <div
             ref={mobileNavIndicator.containerRef}
@@ -532,7 +532,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   aria-selected={active}
                   onClick={() => navigateToTab(t.id)}
                   className={cn(
-                    'pressable relative z-10 min-h-[38px] px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-150',
+                    'pressable relative z-10 min-h-[44px] px-3 sm:px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-150',
                     active
                       ? mobileNavIndicator.clipPath
                         ? 'text-ink'
@@ -571,33 +571,33 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                 </span>
                 {canManageOrg && (
                   confirmClearSample ? (
-                    <div className="inline-flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={loadingSample}
-                        onClick={() => void handleClearSample()}
-                        className="pressable px-3 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
-                      >
-                        {loadingSample ? 'Clearing…' : 'Confirm clear'}
-                      </button>
+                    <div className="inline-flex items-center gap-2 w-full sm:w-auto shrink-0">
                       <button
                         type="button"
                         disabled={loadingSample}
                         onClick={() => setConfirmClearSample(false)}
-                        className="pressable px-2.5 py-1.5 rounded-lg border border-line bg-canvas text-muted hover:text-ink"
+                        className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink hover:border-ink/30 font-medium"
                       >
                         Cancel
                       </button>
+                      <button
+                        type="button"
+                        disabled={loadingSample}
+                        onClick={() => void handleClearSample()}
+                        className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+                      >
+                        {loadingSample ? 'Clearing…' : 'Confirm clear'}
+                      </button>
                     </div>
                   ) : (
-                    <div className="inline-flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                       <button
                         type="button"
                         onClick={() => {
                           setImportInitialFile(null);
                           setImportOpen(true);
                         }}
-                        className="pressable px-3 py-1.5 rounded-lg bg-ink text-canvas font-medium"
+                        className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
                       >
                         Import statement
                       </button>
@@ -605,7 +605,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                         type="button"
                         disabled={loadingSample}
                         onClick={() => setConfirmClearSample(true)}
-                        className="pressable px-3 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
+                        className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30 disabled:opacity-40"
                       >
                         Clear sample data
                       </button>
@@ -721,7 +721,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                     <button
                       type="button"
                       onClick={() => navigateToTab('bills')}
-                      className="pressable px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
+                      className="pressable w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30"
                     >
                       Add bills
                     </button>
@@ -741,7 +741,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                         type="button"
                         disabled={loadingSample}
                         onClick={() => void handleLoadSample()}
-                        className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                        className="pressable w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                       >
                         {loadingSample ? 'Loading…' : 'Load sample business'}
                       </button>
@@ -802,6 +802,7 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
                   accounts={accounts}
                   imports={imports}
                   canManageOrg={canManageOrg}
+                  hasSampleBanner={hasSampleData}
                   onOpenImport={(accId) => {
                     setImportInitialFile(null);
                     setImportAccountId(accId);
@@ -823,6 +824,29 @@ export function AppShell({ session, onOrgUpdated, onUserUpdated }: AppShellProps
           planLabel={planLabel}
           currency={org.base_currency}
           canManageOrg={canManageOrg}
+          starterPrompts={(() => {
+            const fc91 = forecastCacheRef.current.map[91];
+            const prompts: string[] = [];
+            if (fc91 && Number(fc91.baseline.lowest_balance) < Number(org.safety_buffer || 0)) {
+              prompts.push('Why does my cash dip and how do I improve it?');
+            } else {
+              prompts.push('What is my burn rate and runway?');
+            }
+            const todayIso = getOrgTodayIso(org.timezone);
+            const overdueInvs = invoices.filter((i) => i.status !== 'paid' && i.due_on < todayIso).length;
+            if (overdueInvs > 0) {
+              prompts.push(`Which ${overdueInvs === 1 ? 'invoice is' : `${overdueInvs} invoices are`} overdue?`);
+            } else {
+              prompts.push('Compare this month vs last month spending');
+            }
+            const suggestedBills = bills.filter((b) => b.status === 'suggested').length;
+            if (suggestedBills > 0) {
+              prompts.push('What recurring payments were detected?');
+            } else {
+              prompts.push('What are my top expenses by category?');
+            }
+            return prompts;
+          })()}
           onNavigateTab={(t) => navigateToTab(t)}
           onOpenApr={() => setAprOpen(true)}
           onOpenPlan={() => {

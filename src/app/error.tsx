@@ -10,7 +10,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <main className="min-h-[100dvh] bg-canvas text-ink flex items-center justify-center px-6 py-16">
+    <main className="min-h-[100svh] bg-canvas text-ink flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-sm text-center space-y-5">
         <div className="inline-flex items-center gap-2">
           <BrandMark />
@@ -22,17 +22,17 @@ export default function GlobalError({
             An unexpected error interrupted this page. Your saved data is unaffected.
           </p>
         </div>
-        <div className="flex items-center justify-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
           <button
             type="button"
             onClick={() => reset()}
-            className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium"
+            className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas font-medium"
           >
             Try again
           </button>
           <Link
             href="/"
-            className="pressable px-4 py-2 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
+            className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
           >
             Home
           </Link>

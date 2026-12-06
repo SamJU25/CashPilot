@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
 import { api } from '@/lib/api';
-import { BrandMark } from '@/components/ui/brand-mark';
+import { PublicHeader } from '@/components/layout/public-header';
 import { HeroAura } from '@/components/landing/hero-aura';
 import { cn } from '@/lib/utils';
 
@@ -50,33 +49,22 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">
+    <div className="relative min-h-[100svh] flex flex-col">
       <HeroAura />
+      <PublicHeader action="login" hint="Remembered your password?" />
 
-      <Link
-        href="/login"
-        className="pressable z-10 absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
-      >
-        <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-        Back to sign in
-      </Link>
-
-      <div className="relative z-10 w-full max-w-sm space-y-7">
-        <Link href="/" className="inline-flex items-center gap-2">
-          <BrandMark />
-          <span className="text-sm font-semibold">CashPilot</span>
-        </Link>
-
-        <div className="space-y-1.5">
-          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
-            {sent ? 'Check your inbox' : 'Reset your password'}
-          </h1>
-          <p className="text-xs text-muted">
-            {sent
-              ? 'Follow the link in your email to choose a new password.'
-              : 'Enter your work email and we will send a reset link.'}
-          </p>
-        </div>
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-1.5">
+            <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
+              {sent ? 'Check your inbox' : 'Reset your password'}
+            </h1>
+            <p className="text-xs text-muted">
+              {sent
+                ? 'Follow the link in your email to choose a new password.'
+                : 'Enter your work email and we will send a reset link.'}
+            </p>
+          </div>
 
         <div
           aria-live="polite"
@@ -96,7 +84,7 @@ export default function ForgotPasswordPage() {
               <div className="space-y-2">
                 <Link
                   href="/login"
-                  className="pressable inline-flex items-center justify-center w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
+                  className="pressable inline-flex items-center justify-center w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium"
                 >
                   Return to sign in
                 </Link>
@@ -104,7 +92,7 @@ export default function ForgotPasswordPage() {
                   type="button"
                   disabled={submitting || cooldown > 0}
                   onClick={() => void requestReset(email)}
-                  className="pressable cp-input w-full min-h-[42px] py-2.5 rounded-lg border bg-canvas text-ink font-medium disabled:opacity-50"
+                  className="pressable cp-input w-full min-h-[44px] py-2.5 rounded-lg border bg-canvas text-ink font-medium disabled:opacity-50"
                 >
                   {submitting
                     ? 'Sending…'
@@ -118,7 +106,7 @@ export default function ForgotPasswordPage() {
                     setSent(false);
                     setFormError(null);
                   }}
-                  className="pressable w-full py-2 text-center text-muted hover:text-ink font-medium"
+                  className="pressable w-full min-h-[40px] py-2 text-center text-muted hover:text-ink font-medium"
                 >
                   Try a different email
                 </button>
@@ -145,7 +133,7 @@ export default function ForgotPasswordPage() {
                   }}
                   placeholder="sam@company.com"
                   className={cn(
-                    'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                    'cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas text-ink',
                     formError && 'border-critical/60',
                   )}
                 />
@@ -160,14 +148,15 @@ export default function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="pressable w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+                className="pressable w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
               >
                 {submitting ? 'Sending link…' : 'Send reset link'}
               </button>
             </form>
           )}
         </div>
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }

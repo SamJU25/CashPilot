@@ -64,7 +64,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           aria-selected={mode === 'repay'}
           onClick={() => setMode('repay')}
           className={cn(
-            'pressable px-3 py-1.5 rounded-md font-medium',
+            'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
             mode === 'repay' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -76,7 +76,7 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           aria-selected={mode === 'factor'}
           onClick={() => setMode('factor')}
           className={cn(
-            'pressable px-3 py-1.5 rounded-md font-medium',
+            'pressable min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-md font-medium',
             mode === 'factor' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -90,12 +90,13 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           <input
             type="number"
             inputMode="decimal"
+            enterKeyHint="next"
             min={0}
             step={currency === 'JPY' ? '1' : '0.01'}
             placeholder="10000"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
+            className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
           />
         </label>
 
@@ -105,12 +106,13 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             <input
               type="number"
               inputMode="decimal"
+              enterKeyHint="next"
               min={0}
               step={currency === 'JPY' ? '1' : '0.01'}
               placeholder="11500"
               value={totalRepay}
               onChange={(e) => setTotalRepay(e.target.value)}
-              className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
+              className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
             />
           </label>
         ) : (
@@ -119,12 +121,13 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
             <input
               type="number"
               inputMode="decimal"
+              enterKeyHint="next"
               min={1}
               step="0.01"
               placeholder="1.15"
               value={factor}
               onChange={(e) => setFactor(e.target.value)}
-              className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
+              className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
             />
           </label>
         )}
@@ -134,12 +137,14 @@ export function LoanAprCalculator({ currency = 'USD', maxApr = 36, isPublic = fa
           <input
             type="number"
             inputMode="numeric"
+            pattern="[0-9]*"
+            enterKeyHint="done"
             min={1}
             step={1}
             placeholder="90"
             value={days}
             onChange={(e) => setDays(e.target.value)}
-            className="cp-input w-full px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
+            className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas tabular text-ink"
           />
         </label>
       </div>

@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
 import { api } from '@/lib/api';
-import { BrandMark } from '@/components/ui/brand-mark';
+import { PublicHeader } from '@/components/layout/public-header';
 import { HeroAura } from '@/components/landing/hero-aura';
 
 const verifyTokenCache = new Map<string, Promise<unknown>>();
@@ -119,43 +118,33 @@ function VerifyEmailInner() {
 
 export default function VerifyEmailPage() {
   return (
-    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">
+    <div className="relative min-h-[100svh] flex flex-col">
       <HeroAura />
+      <PublicHeader action="login" />
 
-      <Link
-        href="/"
-        className="pressable z-10 absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
-      >
-        <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-        Back
-      </Link>
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-1.5">
+            <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
+              Email verification
+            </h1>
+          </div>
 
-      <div className="relative z-10 w-full max-w-sm space-y-7">
-        <Link href="/" className="inline-flex items-center gap-2">
-          <BrandMark />
-          <span className="text-sm font-semibold">CashPilot</span>
-        </Link>
-
-        <div className="space-y-1.5">
-          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
-            Email verification
-          </h1>
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-busy="true"
+                className="rounded-2xl bg-surface border border-line cp-card-elevated p-6 text-xs text-muted"
+              >
+                Loading…
+              </div>
+            }
+          >
+            <VerifyEmailInner />
+          </Suspense>
         </div>
-
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              aria-busy="true"
-              className="rounded-2xl bg-surface border border-line cp-card-elevated p-6 text-xs text-muted"
-            >
-              Loading…
-            </div>
-          }
-        >
-          <VerifyEmailInner />
-        </Suspense>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

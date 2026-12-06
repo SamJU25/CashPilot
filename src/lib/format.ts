@@ -224,6 +224,17 @@ export const BILL_CATEGORIES = [
   'General',
 ] as const;
 
+export function getOrgTodayIso(timezone?: string): string {
+  if (timezone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+    } catch {
+      // Fallback to browser local date
+    }
+  }
+  return toLocalIsoDate();
+}
+
 export function detectBrowserTimezone(): string {
   try {
     const tz =

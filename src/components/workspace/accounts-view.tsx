@@ -14,6 +14,7 @@ interface AccountsViewProps {
   accounts: BankAccount[];
   imports: ImportBatch[];
   canManageOrg?: boolean;
+  hasSampleBanner?: boolean;
   onOpenImport: (accountId?: string) => void;
   onRefresh: () => Promise<void> | void;
 }
@@ -30,22 +31,22 @@ function ConfirmRemoveButtons({
   confirmLabel?: string;
 }) {
   return (
-    <div className="inline-flex items-center gap-1.5 text-xs shrink-0">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={onConfirm}
-        className="pressable px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
-      >
-        {busy ? 'Removing…' : confirmLabel}
-      </button>
+    <div className="inline-flex items-center gap-2 sm:gap-1.5 text-xs shrink-0">
       <button
         type="button"
         disabled={busy}
         onClick={onCancel}
-        className="pressable px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink disabled:opacity-40"
+        className="pressable min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 rounded-md border border-line text-muted hover:text-ink disabled:opacity-40"
       >
         Cancel
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onConfirm}
+        className="pressable min-h-[44px] sm:min-h-0 px-3 sm:px-2.5 py-2 rounded-md bg-critical hover:bg-critical/90 text-white font-medium disabled:opacity-40"
+      >
+        {busy ? 'Removing…' : confirmLabel}
       </button>
     </div>
   );
@@ -57,6 +58,7 @@ export function AccountsView({
   accounts,
   imports,
   canManageOrg = true,
+  hasSampleBanner = false,
   onOpenImport,
   onRefresh,
 }: AccountsViewProps) {
@@ -73,6 +75,10 @@ export function AccountsView({
   const [savingAcc, setSavingAcc] = useState(false);
   const busyIdsRef = useRef<Set<string>>(new Set());
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const totalBalance = useMemo(
+    () => accounts.reduce((sum, a) => sum + Number(a.current_balance || 0), 0),
+    [accounts],
+  );
   const reviewBatches = useMemo(
     () => imports.filter((b) => b.status === 'needs_review' || b.gap_delta !== null),
     [imports],
@@ -209,14 +215,17 @@ export function AccountsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-medium text-ink">Bank accounts</h2>
-          <p className="text-xs text-muted mt-0.5">{pluralize(accounts.length, 'account')}</p>
+          <p className="text-xs text-muted mt-0.5 tabular-nums">
+            {pluralize(accounts.length, 'account')}
+            {accounts.length > 0 ? ` · ${formatMoney(totalBalance, currency)} total cash` : ''}
+          </p>
         </div>
         {canManageOrg && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={openCreateAccountModal}
-              className="pressable inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-line bg-surface text-ink text-xs font-medium hover:bg-subtle"
+              className="pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-surface text-ink text-xs font-medium hover:bg-subtle whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
               Add account
@@ -224,7 +233,11 @@ export function AccountsView({
             <button
               type="button"
               onClick={() => onOpenImport()}
-              className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-transparent bg-ink text-canvas text-xs font-medium hover:bg-ink/90"
+              className={
+                hasSampleBanner
+                  ? 'pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line bg-surface text-ink text-xs font-medium hover:bg-subtle whitespace-nowrap'
+                  : 'pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-transparent bg-ink text-canvas text-xs font-medium hover:bg-ink/90 whitespace-nowrap'
+              }
             >
               <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
               Import statement
@@ -245,7 +258,7 @@ export function AccountsView({
               <button
                 type="button"
                 onClick={openCreateAccountModal}
-                className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:bg-subtle"
+                className="pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:bg-subtle"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
                 Add account
@@ -253,7 +266,7 @@ export function AccountsView({
               <button
                 type="button"
                 onClick={() => onOpenImport()}
-                className="pressable inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90"
+                className="pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90"
               >
                 <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Import statement
@@ -294,13 +307,13 @@ export function AccountsView({
                       onCancel={() => setConfirmDeleteId(null)}
                     />
                   ) : (
-                    <div className="inline-flex items-center gap-0.5">
+                    <div className="inline-flex items-center gap-2 sm:gap-1">
                       <button
                         type="button"
                         disabled={busyIds.has(a.id)}
                         onClick={() => openEditAccountModal(a)}
                         aria-label={`Edit ${a.name}`}
-                        className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
+                        className="pressable h-11 w-11 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
                       >
                         <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -309,7 +322,7 @@ export function AccountsView({
                         disabled={busyIds.has(a.id)}
                         onClick={() => setConfirmDeleteId(a.id)}
                         aria-label={`Remove ${a.name}`}
-                        className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
+                        className="pressable h-11 w-11 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -347,13 +360,13 @@ export function AccountsView({
                       onCancel={() => setConfirmDeleteId(null)}
                     />
                   ) : (
-                    <>
+                    <div className="inline-flex items-center gap-2 sm:gap-1">
                       <button
                         type="button"
                         disabled={busyIds.has(a.id)}
                         onClick={() => openEditAccountModal(a)}
                         aria-label={`Edit ${a.name}`}
-                        className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
+                        className="pressable h-11 w-11 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-subtle disabled:opacity-40"
                       >
                         <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
@@ -362,11 +375,11 @@ export function AccountsView({
                         disabled={busyIds.has(a.id)}
                         onClick={() => setConfirmDeleteId(a.id)}
                         aria-label={`Remove ${a.name}`}
-                        className="pressable h-8 w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
+                        className="pressable h-11 w-11 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-critical hover:bg-subtle disabled:opacity-40"
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                       </button>
-                    </>
+                    </div>
                   )
                 )}
               </div>
@@ -387,7 +400,7 @@ export function AccountsView({
               <button
                 type="button"
                 onClick={() => setShowAllReviews((v) => !v)}
-                className="pressable px-2.5 py-1.5 text-xs text-muted hover:text-ink font-normal"
+                className="pressable min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-1.5 text-xs text-muted hover:text-ink font-normal rounded-lg"
               >
                 {showAllReviews ? 'Show fewer' : `Show all ${reviewBatches.length}`}
               </button>
@@ -414,7 +427,7 @@ export function AccountsView({
                   <button
                     type="button"
                     onClick={() => onOpenImport(b.bank_account_id)}
-                    className="pressable px-3 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90"
+                    className="pressable min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-transparent bg-ink text-canvas font-medium hover:bg-ink/90"
                   >
                     Import missing dates
                   </button>
@@ -422,7 +435,7 @@ export function AccountsView({
                     type="button"
                     disabled={busyIds.has(b.id)}
                     onClick={() => void handleResolveBatch(b)}
-                    className="pressable px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
+                    className="pressable min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                   >
                     {busyIds.has(b.id) ? 'Saving…' : 'Mark resolved'}
                   </button>
@@ -438,7 +451,7 @@ export function AccountsView({
                       type="button"
                       disabled={busyIds.has(b.id)}
                       onClick={() => setConfirmDeleteBatchKey(`review:${b.id}`)}
-                      className="pressable px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
+                      className="pressable min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border border-line text-ink hover:bg-subtle disabled:opacity-40"
                     >
                       Remove import
                     </button>
@@ -483,7 +496,7 @@ export function AccountsView({
                       type="button"
                       disabled={busyIds.has(b.id)}
                       onClick={() => setConfirmDeleteBatchKey(`recent:${b.id}`)}
-                      className="pressable inline-flex items-center gap-1 px-2.5 py-2 text-muted hover:text-critical shrink-0 disabled:opacity-40"
+                      className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 sm:px-2.5 py-2 rounded-lg text-muted hover:text-critical hover:bg-subtle shrink-0 disabled:opacity-40"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                       Remove
@@ -512,7 +525,10 @@ export function AccountsView({
                     : 'Track a manual cash balance before importing statements'}
                 </Dialog.Description>
               </div>
-              <Dialog.Close className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink" aria-label="Close">
+              <Dialog.Close
+                className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-muted hover:text-ink"
+                aria-label="Close"
+              >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </Dialog.Close>
             </div>
@@ -522,23 +538,25 @@ export function AccountsView({
                 <input
                   type="text"
                   required
+                  enterKeyHint="next"
                   maxLength={100}
                   placeholder="e.g. Chase Operating"
                   value={accName}
                   onChange={(e) => setAccName(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas text-ink"
                 />
               </label>
-              <div className="grid grid-cols-3 gap-3">
-                <label className="col-span-2 block space-y-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="sm:col-span-2 block space-y-1.5">
                   <span className="text-muted">Institution (optional)</span>
                   <input
                     type="text"
+                    enterKeyHint="next"
                     maxLength={100}
                     placeholder="e.g. JPMorgan Chase"
                     value={accInstitution}
                     onChange={(e) => setAccInstitution(e.target.value)}
-                    className="cp-input w-full px-3 py-2 rounded-lg bg-canvas text-ink"
+                    className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas text-ink"
                   />
                 </label>
                 <label className="block space-y-1.5">
@@ -546,11 +564,13 @@ export function AccountsView({
                   <input
                     type="text"
                     inputMode="numeric"
+                    pattern="[0-9]*"
+                    enterKeyHint="next"
                     maxLength={4}
                     placeholder="4821"
                     value={accMask}
                     onChange={(e) => setAccMask(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink"
+                    className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas tabular text-ink"
                   />
                 </label>
               </div>
@@ -562,19 +582,20 @@ export function AccountsView({
                   type="number"
                   step={currency === 'JPY' ? '1' : '0.01'}
                   inputMode="decimal"
+                  enterKeyHint="done"
                   value={accBalance}
                   onChange={(e) => setAccBalance(e.target.value)}
-                  className="cp-input w-full px-3 py-2 rounded-lg bg-canvas tabular text-ink"
+                  className="cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-canvas tabular text-ink"
                 />
               </label>
-              <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="pressable px-3.5 py-2 rounded-lg border border-line text-ink">
+              <div className="flex sm:justify-end gap-2 pt-2">
+                <Dialog.Close className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line text-ink">
                   Cancel
                 </Dialog.Close>
                 <button
                   type="submit"
                   disabled={savingAcc}
-                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                  className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                 >
                   {savingAcc ? 'Saving…' : editingAccount ? 'Save changes' : 'Add account'}
                 </button>

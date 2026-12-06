@@ -132,7 +132,7 @@ export default function AdminConsolePage() {
 
   if (status === 'forbidden') {
     return (
-      <main className="min-h-[100dvh] bg-canvas flex items-center justify-center px-6">
+      <main className="min-h-[100svh] bg-canvas flex items-center justify-center px-6">
         <div className="max-w-sm w-full rounded-xl bg-surface border border-line p-6 text-center space-y-4">
           <Shield className="w-6 h-6 mx-auto text-muted" strokeWidth={1.5} />
           <h1 className="font-serif text-xl text-ink">Superadmin access required</h1>
@@ -141,7 +141,7 @@ export default function AdminConsolePage() {
           </p>
           <Link
             href="/"
-            className="pressable inline-block px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+            className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
           >
             Back to CashPilot
           </Link>
@@ -152,21 +152,21 @@ export default function AdminConsolePage() {
 
   if (status === 'error') {
     return (
-      <main className="min-h-[100dvh] bg-canvas flex items-center justify-center p-6">
+      <main className="min-h-[100svh] bg-canvas flex items-center justify-center p-6">
         <div className="max-w-sm w-full rounded-xl bg-surface border border-line p-6 text-center space-y-3">
           <div className="text-sm font-medium text-ink">Could not load admin console</div>
           <p className="text-xs text-muted">{loadError}</p>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="pressable px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
+              className="pressable min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas text-xs font-medium"
             >
               Retry
             </button>
             <Link
               href="/"
-              className="pressable px-4 py-2 rounded-lg border border-line bg-canvas text-ink text-xs font-medium"
+              className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg border border-line bg-canvas text-ink text-xs font-medium"
             >
               Back to CashPilot
             </Link>
@@ -177,11 +177,11 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink">
+    <div className="min-h-[100svh] bg-canvas text-ink">
       <header className="sticky top-0 z-30 bg-surface border-b border-line">
-        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/" className="inline-flex items-center gap-2">
+            <Link href="/" className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0">
               <BrandMark />
               <span className="text-sm font-semibold tracking-tight text-ink">CashPilot</span>
             </Link>
@@ -191,7 +191,7 @@ export default function AdminConsolePage() {
           </div>
           <Link
             href="/"
-            className="pressable inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium"
+            className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg border border-line bg-canvas text-xs text-ink font-medium"
           >
             <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
             Workspace
@@ -238,15 +238,16 @@ export default function AdminConsolePage() {
             <h2 className="text-sm font-medium text-ink">Workspaces &amp; plans</h2>
             <form
               onSubmit={(e) => void handleSearch(e)}
-              className="flex items-center gap-2 text-xs"
+              className="flex items-center gap-2 text-xs w-full sm:w-auto"
             >
-              <div className="relative">
+              <div className="relative flex-1 sm:flex-none">
                 <Search
                   className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   strokeWidth={1.5}
                 />
                 <input
                   type="search"
+                  enterKeyHint="search"
                   aria-label="Search workspaces by name or owner email"
                   value={query}
                   onChange={(e) => {
@@ -257,20 +258,20 @@ export default function AdminConsolePage() {
                     }
                   }}
                   placeholder="Search org or owner email"
-                  className="cp-input pl-8 pr-3 py-1.5 rounded-lg bg-canvas text-ink w-56"
+                  className="cp-input pl-8 pr-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg bg-canvas text-ink w-full sm:w-56"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searching}
-                className="pressable px-3 py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium disabled:opacity-40"
+                className="pressable min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 rounded-lg border border-line bg-canvas text-ink font-medium disabled:opacity-40 shrink-0"
               >
                 {searching ? 'Searching…' : 'Search'}
               </button>
             </form>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overscroll-x-contain">
             <table className="w-full text-left border-collapse min-w-[760px] text-xs">
               <thead>
                 <tr className="border-b border-line text-muted">
@@ -329,7 +330,14 @@ export default function AdminConsolePage() {
                     </td>
                     <td className="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
                       {confirmAction?.orgId === o.id ? (
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction(null)}
+                            className="pressable min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border border-line bg-canvas text-muted hover:text-ink"
+                          >
+                            Cancel
+                          </button>
                           <button
                             type="button"
                             disabled={busyOrgId === o.id}
@@ -346,16 +354,9 @@ export default function AdminConsolePage() {
                                 void patchOrg(o.id, { is_suspended: true }, `Suspended ${o.name}`);
                               }
                             }}
-                            className="pressable px-2.5 py-1 rounded-md bg-critical text-white font-medium disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md bg-critical text-white font-medium disabled:opacity-40"
                           >
                             Confirm {confirmAction.kind === 'free' ? 'Free' : 'Suspend'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmAction(null)}
-                            className="pressable px-2 py-1 rounded-md border border-line bg-canvas text-muted hover:text-ink"
-                          >
-                            Cancel
                           </button>
                         </div>
                       ) : (
@@ -374,7 +375,7 @@ export default function AdminConsolePage() {
                                 );
                               }
                             }}
-                            className="pressable px-2.5 py-1 rounded-md border border-line bg-canvas text-ink font-medium disabled:opacity-40"
+                            className="pressable min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border border-line bg-canvas text-ink font-medium disabled:opacity-40"
                           >
                             {o.plan_tier === 'pro' ? 'Set Free' : 'Grant Pro'}
                           </button>
@@ -385,7 +386,7 @@ export default function AdminConsolePage() {
                             onClick={() =>
                               void patchOrg(o.id, { reset_tokens: true }, `Reset token quota for ${o.name}`)
                             }
-                            className="pressable inline-flex items-center gap-1 px-2 py-1 rounded-md border border-line bg-canvas text-muted hover:text-ink disabled:opacity-40"
+                            className="pressable inline-flex items-center gap-1 min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border border-line bg-canvas text-muted hover:text-ink disabled:opacity-40"
                           >
                             <RotateCcw className="w-3 h-3" strokeWidth={1.6} />
                             Reset
@@ -400,7 +401,7 @@ export default function AdminConsolePage() {
                                 setConfirmAction({ orgId: o.id, kind: 'suspend' });
                               }
                             }}
-                            className={`pressable px-2.5 py-1 rounded-md border border-line bg-canvas font-medium disabled:opacity-40 ${
+                            className={`pressable min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-md border border-line bg-canvas font-medium disabled:opacity-40 ${
                               o.is_suspended ? 'text-good' : 'text-critical'
                             }`}
                           >
@@ -421,7 +422,7 @@ export default function AdminConsolePage() {
           <div className="px-5 py-3.5 border-b border-line">
             <h2 className="text-sm font-medium text-ink">Recent AI usage</h2>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto overscroll-x-contain">
             <table className="w-full text-left border-collapse min-w-[680px] text-xs">
               <thead>
                 <tr className="border-b border-line text-muted">

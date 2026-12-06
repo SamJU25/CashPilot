@@ -233,7 +233,7 @@ export function StatementImportModal({
             </div>
             <Dialog.Close
               disabled={busy}
-              className="pressable p-2 -mr-1 rounded-md text-muted hover:text-ink disabled:opacity-40"
+              className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:p-2 -mr-2 -mt-1 inline-flex items-center justify-center rounded-md text-muted hover:text-ink disabled:opacity-40"
               aria-label="Close"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
@@ -249,7 +249,7 @@ export function StatementImportModal({
                     <button
                       type="button"
                       onClick={() => setCreatingAccount(true)}
-                      className="pressable px-2 py-1 -my-1 text-accent hover:underline font-medium"
+                      className="pressable px-2.5 min-h-[40px] sm:min-h-0 py-1.5 sm:py-1 -my-1 text-accent hover:underline font-medium"
                     >
                       + New account
                     </button>
@@ -273,23 +273,24 @@ export function StatementImportModal({
                       <button
                         type="button"
                         onClick={() => setCreatingAccount(false)}
-                        className="pressable px-2 py-1 -my-1 text-muted hover:text-ink"
+                        className="pressable px-2.5 min-h-[40px] sm:min-h-0 py-1.5 sm:py-1 -my-1 text-muted hover:text-ink"
                       >
                         Use existing
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <label className="col-span-2 space-y-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <label className="sm:col-span-2 space-y-1">
                       <span className="text-muted">Account name</span>
                       <input
                         ref={newAccNameRef}
                         type="text"
+                        enterKeyHint="next"
                         maxLength={100}
                         placeholder="e.g. Chase Operating"
                         value={newAccName}
                         onChange={(e) => setNewAccName(e.target.value)}
-                        className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink"
+                        className="cp-input w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg bg-surface text-ink"
                       />
                     </label>
                     <label className="space-y-1">
@@ -297,11 +298,13 @@ export function StatementImportModal({
                       <input
                         type="text"
                         inputMode="numeric"
+                        pattern="[0-9]*"
+                        enterKeyHint="next"
                         maxLength={4}
                         placeholder="4821"
                         value={newAccMask}
                         onChange={(e) => setNewAccMask(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                        className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
+                        className="cp-input w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
                       />
                     </label>
                   </div>
@@ -311,10 +314,11 @@ export function StatementImportModal({
                       type="number"
                       step={currency === 'JPY' ? '1' : '0.01'}
                       inputMode="decimal"
+                      enterKeyHint="done"
                       placeholder="0.00 (needed for balance-less CSVs)"
                       value={newAccBalance}
                       onChange={(e) => setNewAccBalance(e.target.value)}
-                      className="cp-input w-full px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
+                      className="cp-input w-full min-h-[44px] sm:min-h-0 px-2.5 py-2 rounded-lg bg-surface text-ink tabular"
                     />
                   </label>
                 </div>
@@ -336,7 +340,7 @@ export function StatementImportModal({
                       setPendingFile(null);
                       void handleFileSelect(f);
                     }}
-                    className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0 disabled:opacity-40"
+                    className="pressable min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0 disabled:opacity-40"
                   >
                     Preview
                   </button>
@@ -376,7 +380,7 @@ export function StatementImportModal({
                   const dropped = e.dataTransfer.files?.[0] ?? null;
                   if (dropped) void handleFileSelect(dropped);
                 }}
-                className={`pressable w-full py-8 px-4 rounded-lg border border-dashed text-center space-y-1.5 disabled:opacity-50 transition-colors ${
+                className={`pressable-card w-full py-8 px-4 rounded-lg border border-dashed text-center space-y-1.5 disabled:opacity-50 transition-colors ${
                   dragging
                     ? 'border-ink bg-subtle/60'
                     : 'border-line bg-canvas hover:border-ink/35'
@@ -439,7 +443,7 @@ export function StatementImportModal({
                 </div>
               )}
 
-              <div className="rounded-lg border border-line overflow-x-auto">
+              <div className="rounded-lg border border-line overflow-x-auto overscroll-x-contain">
                 <div className="px-3 py-1.5 bg-canvas border-b border-line text-[11px] text-muted">
                   Showing first {preview.sample_rows.length} of {pluralize(preview.total_rows, 'row')}
                 </div>
@@ -484,7 +488,7 @@ export function StatementImportModal({
                 </p>
               ) : null}
 
-              <div className="flex justify-end gap-2 pt-1">
+              <div className="flex sm:justify-end gap-2 pt-1">
                 <button
                   type="button"
                   disabled={busy}
@@ -501,7 +505,7 @@ export function StatementImportModal({
                       setBusy(false);
                     }
                   }}
-                  className="pressable px-3.5 py-2 rounded-lg border border-line text-ink disabled:opacity-40"
+                  className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg border border-line text-ink disabled:opacity-40"
                 >
                   Back
                 </button>
@@ -509,7 +513,7 @@ export function StatementImportModal({
                   type="button"
                   disabled={busy || preview.new_rows === 0}
                   onClick={() => void handleCommit()}
-                  className="pressable px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
+                  className="pressable flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-ink text-canvas font-medium disabled:opacity-40"
                 >
                   {busy ? 'Importing…' : `Import ${pluralize(preview.new_rows, 'row')}`}
                 </button>

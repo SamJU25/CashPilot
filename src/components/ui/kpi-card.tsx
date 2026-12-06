@@ -38,7 +38,7 @@ export function KpiCard({
       type="button"
       onClick={onClick}
       className={cn(
-        'pressable text-left p-4 sm:p-5 rounded-xl bg-surface border border-line hover:border-ink/25 w-full overflow-hidden',
+        'pressable-card text-left p-4 sm:p-5 rounded-xl bg-surface border border-line hover:border-ink/25 w-full overflow-hidden',
         className,
       )}
     >

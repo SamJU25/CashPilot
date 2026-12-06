@@ -235,7 +235,7 @@ export function TransactionsView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name or note"
-              className="cp-input w-full h-9 pl-8 pr-3 rounded-lg bg-surface text-ink"
+              className="cp-input w-full h-11 sm:h-9 pl-8 pr-3 rounded-lg bg-surface text-ink"
             />
           </div>
 
@@ -246,7 +246,7 @@ export function TransactionsView({
               setPage(1);
             }}
             ariaLabel="Filter by account"
-            className="w-full sm:w-auto h-9 min-h-[36px] py-1.5 bg-surface"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 py-1.5 bg-surface"
             options={accountOptions}
           />
 
@@ -257,14 +257,14 @@ export function TransactionsView({
               setPage(1);
             }}
             ariaLabel="Filter by category"
-            className="w-full sm:w-auto h-9 min-h-[36px] py-1.5 bg-surface"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 sm:h-9 py-1.5 bg-surface"
             options={[
               { value: 'all', label: 'All categories' },
               ...CATEGORY_OPTIONS,
             ]}
           />
 
-          <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-1.5 text-muted py-1 sm:py-0 sm:px-1 cursor-pointer whitespace-nowrap">
+          <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 sm:gap-1.5 min-h-[44px] sm:min-h-0 text-muted py-1 sm:py-0 sm:px-1 cursor-pointer select-none whitespace-nowrap">
             <input
               type="checkbox"
               checked={hideTransfers}
@@ -272,7 +272,7 @@ export function TransactionsView({
                 setHideTransfers(e.target.checked);
                 setPage(1);
               }}
-              className="accent-accent"
+              className="w-4 h-4 accent-accent shrink-0"
             />
             Hide transfers
           </label>
@@ -280,12 +280,12 @@ export function TransactionsView({
 
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 shrink-0">
           {canManageOrg && (
-            <label className="inline-flex items-center gap-1.5 text-muted py-1 sm:py-0 cursor-pointer whitespace-nowrap">
+            <label className="inline-flex items-center gap-2 sm:gap-1.5 min-h-[44px] sm:min-h-0 text-muted py-1 sm:py-0 cursor-pointer select-none whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={applyToVendor}
                 onChange={(e) => setApplyToVendor(e.target.checked)}
-                className="accent-accent"
+                className="w-4 h-4 accent-accent shrink-0"
               />
               Apply category to vendor
             </label>
@@ -305,7 +305,7 @@ export function TransactionsView({
               }
             }}
             className={cn(
-              'pressable inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line bg-surface font-medium text-ink hover:bg-subtle hover:border-ink/25 ml-auto sm:ml-0',
+              'pressable inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-9 px-3 rounded-lg border border-line bg-surface font-medium text-ink hover:bg-subtle hover:border-ink/25 ml-auto sm:ml-0',
               (total === 0 || exporting) && 'opacity-40 pointer-events-none',
             )}
           >
@@ -396,7 +396,7 @@ export function TransactionsView({
                       <button
                         type="button"
                         onClick={() => setSelectedTx(r)}
-                        className="text-left w-full truncate text-[13px] font-normal text-ink hover:underline block"
+                        className="text-left w-full truncate text-[13px] font-normal text-ink hover:underline block py-1 -my-1"
                       >
                         {r.counterparty}
                       </button>
@@ -425,7 +425,7 @@ export function TransactionsView({
                       options={rowCatOptions}
                       ariaLabel={`Category for ${r.counterparty}`}
                       className={cn(
-                        'min-h-[32px] py-1.5 px-2.5',
+                        'min-h-[38px] sm:min-h-[32px] py-1.5 px-2.5',
                         r.category === 'Uncategorized' &&
                           'bg-warning/10 border-warning/25 text-warning hover:bg-warning/15 hover:border-warning/40 hover:text-warning',
                       )}
@@ -433,7 +433,7 @@ export function TransactionsView({
                     <button
                       type="button"
                       onClick={() => setSelectedTx(r)}
-                      className="pressable text-xs text-muted hover:text-ink py-1.5 px-2"
+                      className="pressable inline-flex items-center min-h-[40px] sm:min-h-0 text-xs text-muted hover:text-ink hover:bg-subtle rounded-lg py-1.5 px-3"
                     >
                       Details
                     </button>
@@ -443,7 +443,7 @@ export function TransactionsView({
             })}
           </div>
 
-          <div className={cn('hidden sm:block rounded-xl bg-surface border border-line overflow-x-auto transition-opacity', loading && data && 'opacity-65')}>
+          <div className={cn('hidden sm:block rounded-xl bg-surface border border-line overflow-x-auto overscroll-x-contain transition-opacity', loading && data && 'opacity-65')}>
             <table className="w-full text-left border-collapse min-w-[600px]">
               <thead>
                 <tr className="border-b border-line text-xs text-muted">
@@ -537,7 +537,7 @@ export function TransactionsView({
                 setPage((p) => p - 1);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
+              className="pressable min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
             >
               Previous
             </button>
@@ -548,7 +548,7 @@ export function TransactionsView({
                 setPage((p) => p + 1);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="pressable px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
+              className="pressable min-h-[44px] sm:min-h-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-lg border border-line bg-surface text-ink hover:bg-subtle hover:border-ink/25 disabled:opacity-40"
             >
               Next
             </button>
@@ -572,7 +572,7 @@ export function TransactionsView({
                       Statement memo and category details
                     </Dialog.Description>
                   </div>
-                  <Dialog.Close aria-label="Close" className="pressable p-2 rounded-lg text-muted hover:text-ink hover:bg-subtle shrink-0">
+                  <Dialog.Close aria-label="Close" className="pressable min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-2 -mr-2 -mt-2 sm:mr-0 sm:mt-0 rounded-lg text-muted hover:text-ink hover:bg-subtle shrink-0">
                     <X className="w-4 h-4" strokeWidth={1.5} />
                   </Dialog.Close>
                 </div>
@@ -609,7 +609,7 @@ export function TransactionsView({
                           : [{ value: selectedTx.category, label: selectedTx.category }, ...CATEGORY_OPTIONS]
                       }
                       ariaLabel={`Category for ${selectedTx.counterparty}`}
-                      className="py-1 px-2.5"
+                      className="min-h-[40px] sm:min-h-0 py-1.5 px-2.5"
                     />
                   </div>
                   <div className="flex justify-between gap-3">
@@ -628,7 +628,7 @@ export function TransactionsView({
                       <Money amount={selectedTx.running_balance} currency={currency} />
                     </div>
                   )}
-                  <div className="pt-2 border-t border-line/70 flex items-center justify-between gap-3">
+                  <label className="pt-2 border-t border-line/70 flex items-center justify-between gap-3 min-h-[48px] cursor-pointer select-none">
                     <div>
                       <div className="text-ink font-medium">Internal transfer</div>
                       <div className="text-[11px] text-muted">Exclude from operating cash flow</div>
@@ -655,13 +655,13 @@ export function TransactionsView({
                         }
                       }}
                       aria-label="Mark as internal transfer"
-                      className="accent-accent w-4 h-4 cursor-pointer disabled:opacity-40"
+                      className="accent-accent w-4 h-4 shrink-0 cursor-pointer disabled:opacity-40"
                     />
-                  </div>
+                  </label>
                 </div>
               </div>
             )}
-            <Dialog.Close className="pressable mt-4 w-full py-2 rounded-lg border border-line text-xs font-medium text-ink">
+            <Dialog.Close className="pressable mt-4 w-full min-h-[44px] sm:min-h-0 py-2.5 sm:py-2 rounded-lg border border-line text-xs font-medium text-ink">
               Close
             </Dialog.Close>
           </Dialog.Content>

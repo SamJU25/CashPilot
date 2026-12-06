@@ -2,13 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { detectBrowserTimezone } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface GoogleAuthButtonProps {
   currency?: string;
   mode?: 'signin' | 'signup';
+}
+
+function isEmbeddedWebView(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /\b(Antigravity|Electron|wv)\b/i.test(navigator.userAgent);
 }
 
 export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAuthButtonProps) {
@@ -27,23 +32,38 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
         if (!cancelled) setStatus('error');
       });
 
-    const onPageShow = () => {
+    const clearPendingNav = () => {
       if (navTimerRef.current !== null) {
         window.clearTimeout(navTimerRef.current);
         navTimerRef.current = null;
       }
       setRedirecting(false);
     };
-    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pageshow', clearPendingNav);
+    window.addEventListener('pagehide', clearPendingNav);
 
     return () => {
       cancelled = true;
-      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pageshow', clearPendingNav);
+      window.removeEventListener('pagehide', clearPendingNav);
       if (navTimerRef.current !== null) {
         window.clearTimeout(navTimerRef.current);
       }
     };
   }, []);
+
+  async function checkProvidersWithWakeupRetry() {
+    try {
+      return await api.authProviders();
+    } catch (firstErr) {
+      const transient =
+        firstErr instanceof ApiError &&
+        (firstErr.status === 502 || firstErr.status === 503 || firstErr.status === 504);
+      if (!transient) throw firstErr;
+      await new Promise((r) => window.setTimeout(r, 1500));
+      return await api.authProviders();
+    }
+  }
 
   async function handleClick() {
     if (redirecting) return;
@@ -52,15 +72,19 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
     if (current === 'loading' || current === 'error') {
       setRedirecting(true);
       try {
-        const res = await api.authProviders();
+        const res = await checkProvidersWithWakeupRetry();
         current = res.google ? 'enabled' : 'disabled';
         setStatus(current);
-      } catch {
+      } catch (err) {
         setRedirecting(false);
+        const transient =
+          err instanceof ApiError && (err.status === 502 || err.status === 503 || err.status === 504);
         toast.error(
-          mode === 'signup'
-            ? 'Google sign-up is unavailable right now. Please create an account with email.'
-            : 'Google sign-in is unavailable right now. Please sign in with email.',
+          transient
+            ? 'Server is waking up — please click Continue with Google again in a few seconds.'
+            : mode === 'signup'
+              ? 'Google sign-up is unavailable right now. Please create an account with email.'
+              : 'Google sign-in is unavailable right now. Please sign in with email.',
         );
         return;
       }
@@ -80,11 +104,16 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
     if (navTimerRef.current !== null) {
       window.clearTimeout(navTimerRef.current);
     }
+    const embedded = isEmbeddedWebView();
     navTimerRef.current = window.setTimeout(() => {
       navTimerRef.current = null;
       setRedirecting(false);
-      toast.info('Could not open Google sign-in here. Open this page in your regular browser or continue with email.');
-    }, 2500);
+      toast.info(
+        embedded
+          ? 'Google sign-in cannot open inside an embedded browser. Open this page in your regular browser or continue with email.'
+          : 'Still connecting to Google. If the server is waking up, try again in a few seconds or continue with email.',
+      );
+    }, embedded ? 2500 : 12000);
 
     const qs = new URLSearchParams({
       next: '/',
@@ -101,7 +130,7 @@ export function GoogleAuthButton({ currency = 'USD', mode = 'signin' }: GoogleAu
       aria-busy={redirecting}
       onClick={() => void handleClick()}
       className={cn(
-        'pressable cp-input w-full min-h-[42px] py-2.5 px-3 rounded-lg border bg-canvas text-ink font-medium inline-flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:pointer-events-none',
+        'pressable cp-input w-full min-h-[44px] py-2.5 px-3 rounded-lg border bg-canvas text-ink font-medium inline-flex items-center justify-center gap-2.5 disabled:opacity-60 disabled:pointer-events-none',
         status === 'disabled' && 'opacity-70',
       )}
     >

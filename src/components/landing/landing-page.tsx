@@ -248,7 +248,7 @@ const Stage2ForecastCard = memo(function Stage2ForecastCard({ surfaceClass }: { 
           type="button"
           onClick={() => setCollected((v) => !v)}
           className={cn(
-            'pressable inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium',
+            'pressable inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg border text-xs font-medium',
             collected
               ? 'border-good/40 bg-good/10 text-good'
               : 'border-line bg-canvas text-ink hover:border-ink/35',
@@ -679,7 +679,7 @@ export function LandingPage() {
       {/* Solid Sticky Top Bar (zero bleed-through smudge) */}
       <header className="sticky top-0 z-30 bg-surface border-b border-line pt-[env(safe-area-inset-top)]">
         <div className="relative w-full max-w-5xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-8 h-14 flex items-center justify-between gap-2">
-          <Link href="/" className="flex items-center gap-2 shrink-0 py-1.5">
+          <Link href="/" className="flex items-center gap-2 shrink-0 min-h-[44px] sm:min-h-0 py-1.5 pr-1">
             <BrandMark />
             <span className="text-sm font-semibold text-ink">CashPilot</span>
           </Link>
@@ -721,13 +721,13 @@ export function LandingPage() {
           <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
             <Link
               href="/login"
-              className="pressable inline-flex items-center px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3 py-2 rounded-lg border border-line bg-canvas text-ink font-medium hover:border-ink/30 whitespace-nowrap"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="pressable inline-flex items-center px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
+              className="pressable inline-flex items-center justify-center min-h-[40px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium whitespace-nowrap"
             >
               Get started
             </Link>
@@ -757,13 +757,13 @@ export function LandingPage() {
           >
             <Link
               href="/signup"
-              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium shadow-[0_1px_2px_rgba(9,9,11,0.18),inset_0_1px_0_rgba(255,255,255,0.14)]"
+              className="pressable inline-flex items-center justify-center w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-lg bg-ink text-canvas font-medium shadow-[0_1px_2px_rgba(9,9,11,0.18),inset_0_1px_0_rgba(255,255,255,0.14)]"
             >
               Create free workspace
             </Link>
             <Link
               href="/login"
-              className="pressable inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
+              className="pressable hidden sm:inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg border border-line bg-surface text-ink font-medium hover:border-ink/30"
             >
               Sign in
             </Link>
@@ -1032,7 +1032,7 @@ export function LandingPage() {
                         aria-pressed={true}
                         title="Click to reset preview"
                         onClick={() => setAwsAdded(false)}
-                        className="pressable inline-flex items-center gap-1 py-2 px-1 text-good font-medium shrink-0 hover:opacity-80"
+                        className="pressable inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 py-2 px-2 text-good font-medium shrink-0 hover:opacity-80"
                       >
                         <Check className="w-3.5 h-3.5" strokeWidth={2} />
                         Added
@@ -1042,7 +1042,7 @@ export function LandingPage() {
                         type="button"
                         aria-pressed={false}
                         onClick={() => setAwsAdded(true)}
-                        className="pressable px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0"
+                        className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg bg-ink text-canvas font-medium shrink-0"
                       >
                         Add to forecast
                       </button>
@@ -1117,7 +1117,7 @@ export function LandingPage() {
                           aria-pressed={true}
                           title="Click to reset preview"
                           onClick={() => setRentSaved(false)}
-                          className="pressable inline-flex items-center gap-1 py-2 px-1 text-good font-medium hover:opacity-80"
+                          className="pressable inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 py-2 px-2 text-good font-medium hover:opacity-80"
                         >
                           <Check className="w-3.5 h-3.5" strokeWidth={2} />
                           Saved to workspace
@@ -1127,7 +1127,7 @@ export function LandingPage() {
                           type="button"
                           aria-pressed={false}
                           onClick={() => setRentSaved(true)}
-                          className="pressable px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium"
+                          className="pressable inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-lg bg-ink text-canvas font-medium"
                         >
                           Confirm &amp; Save
                         </button>
@@ -1318,7 +1318,7 @@ export function LandingPage() {
                   <a
                     href="#how-it-works"
                     onClick={(e) => handleSectionClick(e, 'how-it-works', 'how-it-works')}
-                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                    className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors"
                   >
                     Statement import
                   </a>
@@ -1327,7 +1327,7 @@ export function LandingPage() {
                   <a
                     href="#preview"
                     onClick={(e) => handleSectionClick(e, 'preview', 'how-it-works')}
-                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                    className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors"
                   >
                     Cash flow forecast
                   </a>
@@ -1336,7 +1336,7 @@ export function LandingPage() {
                   <a
                     href="#pricing"
                     onClick={(e) => handleSectionClick(e, 'pricing', 'pricing')}
-                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                    className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors"
                   >
                     Plans &amp; pricing
                   </a>
@@ -1345,13 +1345,13 @@ export function LandingPage() {
                   <a
                     href="#faq"
                     onClick={(e) => handleSectionClick(e, 'faq', 'faq')}
-                    className="inline-flex items-center py-1.5 hover:text-ink transition-colors"
+                    className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors"
                   >
                     Common questions
                   </a>
                 </li>
                 <li>
-                  <Link href="/apr-checker" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <Link href="/apr-checker" className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors">
                     Loan rate check
                   </Link>
                 </li>
@@ -1362,12 +1362,12 @@ export function LandingPage() {
               <div className="font-medium text-ink">Account</div>
               <ul className="space-y-0.5 text-muted">
                 <li>
-                  <Link href="/signup" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <Link href="/signup" className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors">
                     Create workspace
                   </Link>
                 </li>
                 <li>
-                  <Link href="/login" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+                  <Link href="/login" className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors">
                     Sign in
                   </Link>
                 </li>
@@ -1378,10 +1378,10 @@ export function LandingPage() {
           <div className="pt-6 border-t border-line flex flex-wrap items-center justify-between gap-3 sm:grid sm:grid-cols-12 sm:gap-8 text-xs text-muted">
             <span className="sm:col-span-9">© {new Date().getFullYear()} CashPilot. All rights reserved.</span>
             <div className="sm:col-span-3 flex items-center gap-4">
-              <Link href="/privacy" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+              <Link href="/privacy" className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors">
                 Privacy
               </Link>
-              <Link href="/terms" className="inline-flex items-center py-1.5 hover:text-ink transition-colors">
+              <Link href="/terms" className="inline-flex items-center py-2.5 sm:py-1.5 hover:text-ink transition-colors">
                 Terms
               </Link>
             </div>

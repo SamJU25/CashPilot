@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Instrument_Sans, Newsreader } from 'next/font/google';
-import { Toaster } from 'sonner';
+import { AppToaster } from '@/components/ui/app-toaster';
 import './globals.css';
 
 const instrumentSans = Instrument_Sans({
@@ -50,7 +50,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
-  themeColor: '#ffffff',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f8f8f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#09090b' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -58,13 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${instrumentSans.variable} ${newsreader.variable}`}>
       <body className="font-sans min-h-[100svh] bg-canvas text-ink">
         {children}
-        <Toaster
-          position="top-center"
-          mobileOffset={{ top: 'max(16px, env(safe-area-inset-top))' }}
-          toastOptions={{
-            className: 'bg-ink text-canvas border border-line text-xs rounded-xl',
-          }}
-        />
+        <AppToaster />
       </body>
     </html>
   );

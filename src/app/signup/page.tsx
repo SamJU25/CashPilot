@@ -3,10 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { ChevronLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { BrandMark } from '@/components/ui/brand-mark';
+import { PublicHeader } from '@/components/layout/public-header';
 import { GoogleAuthButton } from '@/components/ui/google-auth-button';
 import { HeroAura } from '@/components/landing/hero-aura';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -99,31 +98,20 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="relative min-h-[100svh] flex items-center justify-center px-6 pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">
+    <div className="relative min-h-[100svh] flex flex-col">
       <HeroAura />
+      <PublicHeader action="login" hint="Already have an account?" />
 
-      <Link
-        href="/"
-        className="pressable z-10 absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 sm:top-7 sm:left-8 inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-muted hover:text-ink transition-colors"
-      >
-        <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-        Back
-      </Link>
-
-      <div className="relative z-10 w-full max-w-sm space-y-7">
-        <Link href="/" className="inline-flex items-center gap-2">
-          <BrandMark />
-          <span className="text-sm font-semibold">CashPilot</span>
-        </Link>
-
-        <div className="space-y-1.5">
-          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
-            Create your account
-          </h1>
-          <p className="text-xs text-muted">
-            Upload read-only statements. No bank password needed.
-          </p>
-        </div>
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 sm:px-8 py-10 sm:py-14 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="space-y-1.5">
+            <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
+              Create your account
+            </h1>
+            <p className="text-xs text-muted">
+              Upload read-only statements. No bank password needed.
+            </p>
+          </div>
 
         <form
           noValidate
@@ -146,13 +134,13 @@ export default function SignupPage() {
               }}
               placeholder="Sam Rahman"
               className={cn(
-                'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                'cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas text-ink',
                 invalidField === 'name' && 'border-critical/60',
               )}
             />
           </label>
 
-          <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] items-end gap-3">
             <label className="block space-y-1.5 min-w-0">
               <span className="text-muted">Company name</span>
               <input
@@ -169,13 +157,13 @@ export default function SignupPage() {
                 }}
                 placeholder="Acme Trading"
                 className={cn(
-                  'cp-input w-full min-h-[38px] px-3 py-2 rounded-lg border bg-canvas text-ink',
+                  'cp-input w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border bg-canvas text-ink',
                   invalidField === 'org' && 'border-critical/60',
                 )}
               />
             </label>
 
-            <div className="space-y-1.5 min-w-[96px]">
+            <div className="space-y-1.5 sm:min-w-[96px]">
               <label htmlFor="signup-currency" className="text-muted block">
                 Currency
               </label>
@@ -210,7 +198,7 @@ export default function SignupPage() {
               }}
               placeholder="sam@company.com"
               className={cn(
-                'cp-input w-full px-3 py-2 rounded-lg border bg-canvas text-ink',
+                'cp-input w-full min-h-[44px] sm:min-h-0 px-3 py-2 rounded-lg border bg-canvas text-ink',
                 invalidField === 'email' && 'border-critical/60',
               )}
             />
@@ -265,7 +253,7 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="pressable w-full min-h-[42px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
+            className="pressable w-full min-h-[44px] py-2.5 rounded-lg bg-ink text-canvas font-medium disabled:opacity-50"
           >
             {submitting ? 'Creating account…' : 'Create account'}
           </button>
@@ -280,24 +268,18 @@ export default function SignupPage() {
 
           <p className="text-[11px] text-muted text-center leading-relaxed">
             By creating an account, you agree to the{' '}
-            <Link href="/terms" className="text-ink hover:underline py-1 inline-block">
+            <Link href="/terms" className="text-ink hover:underline py-1.5 inline-block">
               Terms
             </Link>{' '}
             and{' '}
-            <Link href="/privacy" className="text-ink hover:underline py-1 inline-block">
+            <Link href="/privacy" className="text-ink hover:underline py-1.5 inline-block">
               Privacy Policy
             </Link>
             .
           </p>
         </form>
-
-        <p className="text-xs text-muted text-center">
-          Already have an account?{' '}
-          <Link href="/login" className="text-ink font-medium hover:underline py-1.5 inline-block">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   );
 }
